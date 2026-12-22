@@ -128,7 +128,7 @@
   // Cobros que se esperan y gastos futuros que aún no se han registrado.
   const abiertos = (e, k) => (e.config[k] || []).filter((x) => !x.baja && !vivos(e).some((m) => m.ref === x.id));
   // Dinero previsto en el banco, mes a mes. Los cobros atrasados no cuentan hasta que se les ponga otra fecha.
-  // Los gastos del mes no tienen día: se restan al empezar el mes, que es el caso más prudente.
+  // Solo cuentan los gastos fijos marcados como obligatorios. No tienen día: se restan al empezar el mes, que es el caso más prudente.
   function futuro(e, hoy) {
     const c = e.config, s = saldos(e), mes = hoy.slice(0, 7), pais = (p) => (c.cuentas.find((k) => k.pais === p) || c.cuentas[0]).id;
     const entradas = [
@@ -146,13 +146,11 @@
     let saldo = suma(s.cuentas, (k) => k.eur), iva = s.iva, falta = null;
     const lista = [], mira = (nombre, m) => { if (saldo < 0 && !falta) falta = { mes: m, nombre, importe: -saldo }; };
     for (let m = mes; m <= fin; m = sigMes(m)) {
-      const fijos = pendientes(e, m).filter((x) => x.clase === 'fijo'), r = resumen(e, m);
-      const dia = suma(['super', 'transporte'], (g) => Math.max(0, prevision(e, hoy, g) - r.grupos.find((x) => x.id === g).total)) + Math.max(0, quedaParaTi(e, m));
-      const gastos = { fijos: suma(fijos, (x) => x.importe), dia };
-      saldo -= gastos.fijos + dia; iva = Math.max(0, iva - suma(fijos, (x) => x.deduce || 0)); mira('', m);
+      const inicial = saldo, fijos = pendientes(e, m).filter((x) => x.clase === 'fijo' && x.obligatorio);
+      saldo -= suma(fijos, (x) => x.importe); iva = Math.max(0, iva - suma(fijos, (x) => x.deduce || 0)); mira('', m);
       const eventos = l.filter((x) => x.dia.slice(0, 7) === m);
       eventos.forEach((x) => { saldo += x.eur; iva = x.x.reserva ? Math.max(0, iva + x.eur) : iva + x.iva; mira(x.nombre, m); });
-      lista.push({ mes: m, eventos, gastos, saldo, iva });
+      lista.push({ mes: m, inicial, fijos, eventos, saldo, iva });
     }
     return { atrasados, lista, falta };
   }
