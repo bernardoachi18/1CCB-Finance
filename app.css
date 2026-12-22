@@ -40,6 +40,21 @@ svg{display:block;flex:none}
 .caja.verde{background:var(--menta);color:var(--verde)}
 .caja .segundo{background:var(--fondo);color:var(--tinta)}
 .caja strong{font-size:21px;font-weight:600;letter-spacing:-.4px}
+.netos{padding:20px 14px;gap:18px}
+.bola{display:flex;flex-direction:column;align-items:center;text-align:center;min-width:0}
+.aro{width:100%;max-width:150px;aspect-ratio:1;border-radius:50%;display:grid;place-items:center;background:var(--fondo);container-type:inline-size}
+.aro strong{font-size:min(25px,calc(145cqw/var(--n)));white-space:nowrap}
+.bola .nom{font-weight:600;margin-top:8px;line-height:1.25}
+.roja .aro{border:3px solid var(--rojo);color:var(--rojo)}
+.llena .aro{background:var(--bosque);color:var(--lima)}
+.clara .aro{background:var(--lima);color:#113e34}
+.chicos{border-top:1px solid var(--linea);padding-top:18px;row-gap:16px}
+.chicos.tres{grid-template-columns:repeat(3,1fr)}
+.chicos .aro{max-width:104px}
+.chicos .aro strong{font-size:min(17px,calc(145cqw/var(--n)))}
+.chicos .nom{font-size:14px;font-weight:500}
+.iva .aro{background:var(--menta);color:var(--verde)}
+.raya .aro{background:none;border:2px dashed var(--suave)}
 .op{display:flex;align-items:center;gap:10px;background:var(--papel);border-radius:18px;min-height:66px;padding:10px 12px;text-align:left;font-weight:500;line-height:1.25;min-width:0;width:100%}
 .op .t{flex:1;min-width:0}
 .op .t small{display:block;font-weight:400;font-size:13px}

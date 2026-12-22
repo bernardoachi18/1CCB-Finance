@@ -202,12 +202,13 @@
     }), bot('segundo', 'Esta vez no', () => { cambiar((c) => { c.cierres[m] = 'no'; }); inicio(); }))));
     const n = bot('segundo', verNeto ? 'Ocultar mi neto' : 'Ver mi neto', () => { verNeto = !verNeto; inicio(); }); n.setAttribute('aria-expanded', verNeto); P.append(n);
     if (verNeto) {
-      const s = M.saldos(E), x = caja('', el('div', 'fila')), v = el('strong', s.neto < 0 ? 'mal' : '', dinero(s.neto));
-      x.firstChild.append(el('span', '', 'Tu neto'), v);
-      s.cuentas.forEach((c) => x.append(fila(c.nombre, dinero(c.saldo, c.moneda))));
-      x.append(fila('IVA guardado, ya descontado', dinero(s.iva), 'suave'));
-      const td = M.suma(M.deudores(E), (y) => y.queda); if (td) x.append(fila('Te deben, aún sin contar', dinero(td), 'suave'));
-      if (s.neto < 0) x.append(el('p', 'suave', 'Sale negativo porque en tus cuentas hay menos dinero que el IVA que deberías tener guardado.'));
+      const s = M.saldos(E), x = caja('netos'), g = el('div', 'dos'), p = el('div', 'dos chicos'), td = M.suma(M.deudores(E), (y) => y.queda);
+      const bola = (n, v, k, nota) => { const c = el('div', 'bola ' + k), o = el('span', 'aro'), t = el('strong', '', v); t.style.setProperty('--n', Math.max(7, v.length)); o.append(t); c.append(o, el('span', 'nom', n)); if (nota) c.append(el('small', 'suave', nota)); return c; };
+      g.append(bola('Mi neto real', dinero(s.neto), s.neto < 0 ? 'roja' : 'llena', 'Con el IVA restado'), bola('Tengo en total', dinero(M.suma(s.cuentas, (c) => c.eur)), 'clara', 'Sin restar el IVA'));
+      s.cuentas.forEach((c) => p.append(bola(c.nombre, dinero(c.saldo, c.moneda), '')));
+      p.append(bola('IVA guardado', dinero(s.iva), 'iva')); if (td) p.append(bola('Te deben', dinero(td), 'raya', 'Aún sin contar'));
+      if (p.children.length === 3) p.classList.add('tres');
+      x.append(g); if (s.neto < 0) x.append(el('p', 'suave centro', 'Te faltan ' + dinero(-s.neto) + ' para cubrir el IVA que debes guardar.')); x.append(p);
       P.append(x);
     }
     const t = caja('', el('div', 'fila'), bot('principal', 'Ver resumen', () => ir(() => delMes(mes)))); t.firstChild.append(el('span', '', 'Pagado en ' + nomMes(mes, false)), el('strong', '', dinero(M.resumen(E, mes).gastado)));
