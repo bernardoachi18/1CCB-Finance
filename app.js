@@ -58,6 +58,7 @@
   function avisar(t, ms = 4200) { clearTimeout(reloj); $('aviso').textContent = t; reloj = setTimeout(() => ($('aviso').textContent = ''), ms); }
 
   // ---------- Datos: copia local, cola de envíos y hoja de Google ----------
+  const VERSION = 11; // La misma que en sw.js
   const K = DEMO ? 'demo-' : '1ccb-';
   const guarda = (k, v) => { try { localStorage.setItem(K + k, JSON.stringify(v)); return true; } catch { return false; } };
   const lee = (k) => { try { return JSON.parse(localStorage.getItem(K + k)); } catch { return null; } };
@@ -517,6 +518,7 @@
     l('Cuentas', M.saldos(E).cuentas.map((k) => it(k.nombre, dinero(k.saldo, k.moneda), 'edificio', () => saldo(k))));
     l('Gastos fijos', c.gastos.filter((g) => !g.baja).map((g) => it(g.nombre, dinero(g.importe), iconoGasto(g.nombre, g.grupo), () => gasto(g))), 'Agregar gasto fijo', () => gasto(null));
     l('Clientes', c.clientes.map((k) => it(k.nombre, dinero(k.base, k.pais === 'EC' ? 'USD' : 'EUR'), k.icono, () => cliente(k))));
+    P.append(el('p', 'suave centro', 'Versión ' + VERSION));
     if (!DEMO) P.append(bot('segundo', 'Cambiar el enlace de Apps Script', () => conectar()));
   }
   function unNumero(t, et, v, fn) { pantalla(4, t, ajustes, true); const c = campo(et, editar(v), '00,00 €', 'num'), e = fallo(c); P.append(c.l, e, bot('principal', 'Guardar', () => { const i = M.leer(c.i.value); if (!i) { e.textContent = 'Escribe una cantidad.'; return; } cambiar((k) => fn(k, i)); ajustes(); avisar('Guardado'); })); }
@@ -561,10 +563,17 @@
   }
 
   // ---------- Arranque ----------
+  // Al llegar una versión nueva la app se recarga sola, salvo que estés escribiendo: entonces espera a que vuelvas a abrirla.
+  let nueva = false, registro = null;
+  const renovar = () => { if (nueva && !ocupada) location.reload(); };
   aplicar();
   if (!enlace) conectar(); else if (E) inicio(); else pantalla(0, 'Leyendo tu hoja…');
   sincronizar();
   addEventListener('online', sincronizar);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) sincronizar(); });
-  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  document.addEventListener('visibilitychange', () => { if (document.hidden) return; renovar(); if (registro) registro.update().catch(() => {}); sincronizar(); });
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    let habia = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (habia) { nueva = true; renovar(); } habia = true; });
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((r) => { registro = r; r.update().catch(() => {}); }).catch(() => {});
+  }
 })();
