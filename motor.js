@@ -159,11 +159,12 @@
     let saldo = suma(s.cuentas, (k) => k.eur), iva = s.iva, falta = null;
     const lista = [], mira = (nombre, m) => { if (saldo < 0 && !falta) falta = { mes: m, nombre, importe: -saldo }; };
     for (let m = mes; m <= fin; m = sigMes(m)) {
-      const inicial = saldo, todos = pendientes(e, m).filter((x) => x.clase === 'fijo' && x.obligatorio), fijos = todos.filter((x) => !x.dia);
+      const inicial = saldo, todos = pendientes(e, m).filter((x) => x.clase === 'fijo' && x.obligatorio), fijos = todos.filter((x) => !x.dia).map((x) => { saldo -= x.importe; iva = Math.max(0, iva - (x.deduce || 0)); return { ...x, sinDinero: saldo < 0 }; });
+      mira('', m);
       const conDia = todos.filter((x) => x.dia).map((x) => { const f = diaDe(m, x.dia); return { clase: 'fijo', x, fecha: f, nombre: x.nombre, nota: '', eur: -x.importe, iva: -(x.deduce || 0), tarde: f < hoy, dia: f < hoy ? hoy : f }; });
-      saldo -= suma(fijos, (x) => x.importe); iva = Math.max(0, iva - suma(fijos, (x) => x.deduce || 0)); mira('', m);
       const eventos = [...l.filter((x) => x.dia.slice(0, 7) === m), ...conDia, ...repite(m).filter((x) => x.fecha >= hoy)].sort(orden);
-      eventos.forEach((x) => { saldo += x.eur; iva = Math.max(0, iva + (x.x.reserva ? x.eur : x.iva)); mira(x.nombre, m); });
+      // sinDinero: al llegar ese día, lo que queda en el banco no alcanza para pagarlo.
+      eventos.forEach((x) => { saldo += x.eur; x.sinDinero = x.eur < 0 && saldo < 0; iva = Math.max(0, iva + (x.x.reserva ? x.eur : x.iva)); mira(x.nombre, m); });
       lista.push({ mes: m, inicial, fijos, eventos, saldo, iva });
     }
     return { atrasados, lista, falta };

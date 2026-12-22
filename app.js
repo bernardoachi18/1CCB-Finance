@@ -58,7 +58,7 @@
   function avisar(t, ms = 4200) { clearTimeout(reloj); $('aviso').textContent = t; reloj = setTimeout(() => ($('aviso').textContent = ''), ms); }
 
   // ---------- Datos: copia local, cola de envíos y hoja de Google ----------
-  const VERSION = 12; // La misma que en sw.js
+  const VERSION = 13; // La misma que en sw.js
   const K = DEMO ? 'demo-' : '1ccb-';
   const guarda = (k, v) => { try { localStorage.setItem(K + k, JSON.stringify(v)); return true; } catch { return false; } };
   const lee = (k) => { try { return JSON.parse(localStorage.getItem(K + k)); } catch { return null; } };
@@ -425,19 +425,21 @@
     pantalla(2, 'Próximos'); const u = M.futuro(E, hoy()), d = el('div', 'dos'), a = bot('gran lima', '', cobro1), b = bot('gran bosque', '', () => plan2(null));
     a.append(ico('entra', 26), 'Me van a pagar'); b.append(ico('sale', 26), 'Voy a pagar'); d.append(a, b); P.append(d);
     if (u.falta) P.append(caja('alerta', el('strong', '', 'Te faltarían ' + dinero(u.falta.importe)), el('span', '', (u.falta.nombre ? 'al pagar ' + u.falta.nombre : 'para los gastos obligatorios') + ', en ' + nomMes(u.falta.mes, false) + '. Solo cuento los cobros que has agregado aquí.')));
+    const sinDinero = () => el('span', 'sin', 'Falta dinero');
     const linea = (x) => {
       const k = bot('cita', '', () => abre(x)), h = el('span', 'dia' + (x.eur < 0 ? '' : ' entra') + (x.tarde ? ' tarde' : '')), t = el('span', 't', x.nombre);
+      if (x.sinDinero) t.append(' ', sinDinero());
       h.append(el('b', '', String(+x.fecha.slice(8))), el('small', '', nomMes(x.fecha.slice(0, 7), false).slice(0, 3)));
       if (x.nota || x.tarde) t.append(el('small', x.tarde ? 'mal' : 'suave', x.tarde ? (x.eur < 0 ? 'Ya venció' : 'Aún no ha llegado') : x.nota));
-      k.append(h, t, el('b', x.eur < 0 ? '' : 'bien', (x.eur < 0 ? '-' : '+') + dinero(Math.abs(x.eur)))); return k;
+      k.append(h, t, el('b', x.sinDinero ? 'mal' : x.eur < 0 ? '' : 'bien', (x.eur < 0 ? '-' : '+') + dinero(Math.abs(x.eur)))); return k;
     };
     if (u.atrasados.length) { const c = el('div', 'lista'); u.atrasados.forEach((x) => c.append(linea(x))); P.append(el('h2', '', 'Atrasados'), c, el('p', 'suave', 'No los sumo hasta que lleguen o les pongas otra fecha.')); }
     P.append(el('p', 'suave', 'Solo resto lo obligatorio, las cuotas de IVA y lo que agregas aquí. Comida, transporte y lo demás no están contados.'));
     u.lista.forEach((m, i) => {
       if (i > 1 && m.eventos.every((x) => x.clase === 'fijo' || (i > 3 && x.clase === 'recurrente'))) { const f = fila(nomMes(m.mes) + ' · solo lo fijo', dinero(m.saldo), m.saldo < 0 ? 'mal' : ''); P.append(caja('', f)); return; }
       const c = el('div', 'lista'), f = el('div', 'final'), z = el('div', 'fila');
-      c.append(fila('Empiezas con', dinero(m.inicial), 'aprox'));
-      m.fijos.forEach((x) => c.append(fila(x.nombre, '-' + dinero(x.importe), 'aprox'))); m.eventos.forEach((x) => c.append(linea(x)));
+      const ini = fila('Empiezas con', dinero(m.inicial), 'aprox'); if (m.inicial < 0) ini.lastChild.className = 'mal'; c.append(ini);
+      m.fijos.forEach((x) => { const y = fila(x.nombre, '-' + dinero(x.importe), 'aprox'); if (x.sinDinero) { y.firstChild.append(' ', sinDinero()); y.lastChild.className = 'mal'; } c.append(y); }); m.eventos.forEach((x) => c.append(linea(x)));
       z.append(el('span', '', 'Al acabar tendrías'), el('strong', m.saldo < 0 ? 'mal' : '', dinero(m.saldo))); f.append(z); if (m.iva) f.append(fila(m.saldo >= m.iva ? 'De ahí, IVA retenido' : 'IVA que deberías tener retenido', dinero(m.iva), 'suave'));
       c.append(f); P.append(el('h2', '', nomMes(m.mes)), c);
     });
