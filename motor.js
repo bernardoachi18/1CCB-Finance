@@ -76,6 +76,12 @@
       grupos,
     };
   }
+  // Lo que de verdad se pudo ahorrar en un mes: lo ingresado menos lo gastado, sin el IVA que es de Hacienda.
+  function capacidad(e, mes) {
+    const v = vivos(e).filter((m) => m.mes === mes), i = v.filter((m) => m.tipo === 'ingreso'), p = v.filter((m) => m.tipo === 'pago');
+    const r = { ingresado: suma(i, (m) => m.eur), iva: suma(i, (m) => m.iva), gastado: suma(p, (m) => m.eur), deducido: suma(p, (m) => m.iva), reserva: suma(p, (m) => m.reserva) };
+    return { ...r, total: r.ingresado - r.iva - r.gastado + r.deducido + r.reserva };
+  }
   const meses = (e, hoy) => {
     const a = [];
     for (let m = e.config.inicio; m <= hoy.slice(0, 7); m = sigMes(m)) a.push(m);
@@ -185,7 +191,7 @@
       return { mes: m.mes, entra, fijos, vida: m.vida, otros: entra - fijos - m.vida - sobra, sobra, neto };
     });
   }
-  const api = { GRUPOS, suma, redondo, sigMes, distancia, leer, aEur, factura, vivos, saldos, pendientes, deudores, cuotasFuturas, resumen, meses, quedaParaTi, prevision, cierres, meta, reparto, abiertos, avisos, futuro, estimado };
+  const api = { GRUPOS, suma, redondo, sigMes, distancia, leer, aEur, factura, vivos, saldos, pendientes, deudores, cuotasFuturas, resumen, meses, quedaParaTi, prevision, cierres, meta, reparto, abiertos, avisos, futuro, estimado, capacidad };
   if (typeof module !== 'undefined') module.exports = api;
   else raiz.Motor = api;
 })(this);

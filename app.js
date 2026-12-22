@@ -58,7 +58,7 @@
   function avisar(t, ms = 4200) { clearTimeout(reloj); $('aviso').textContent = t; reloj = setTimeout(() => ($('aviso').textContent = ''), ms); }
 
   // ---------- Datos: copia local, cola de envíos y hoja de Google ----------
-  const VERSION = 16; // La misma que en sw.js
+  const VERSION = 17; // La misma que en sw.js
   const K = DEMO ? 'demo-' : '1ccb-';
   const guarda = (k, v) => { try { localStorage.setItem(K + k, JSON.stringify(v)); return true; } catch { return false; } };
   const lee = (k) => { try { return JSON.parse(localStorage.getItem(K + k)); } catch { return null; } };
@@ -235,7 +235,14 @@
     }
     const v = M.resumen(E, mes), ent = M.vivos(E).filter((m) => m.tipo === 'ingreso' && m.mes === mes), t = el('div', 'fila'), y = caja('netos', el('div', 'dos'));
     t.append(el('h2', '', 'Resumen ' + nomMes(mes, false) + ':'), bot('pildora', 'Ver resumen', () => ir(() => delMes(mes)))); P.append(t);
-    y.firstChild.append(bola('Ingresado', dinero(M.suma(ent, (m) => m.eur)), 'clara'), bola('Gastado', dinero(v.gastado), 'llena')); P.append(y);
+    y.firstChild.append(bola('Ingresado', dinero(M.suma(ent, (m) => m.eur)), 'clara'), bola('Gastado', dinero(v.gastado), 'llena'));
+    const cap = M.capacidad(E, mes), verCap = abierto === 'capacidad', bc = bola('Capacidad de ahorro', dinero(cap.total), cap.total < 0 ? 'roja' : 'buena', () => { abierto = verCap ? null : 'capacidad'; const z = scrollY; inicio(); scrollTo(0, z); P.querySelector('[data-cap]').focus({ preventScroll: true }); });
+    bc.dataset.cap = 1; bc.setAttribute('aria-expanded', verCap); y.append(bc);
+    if (verCap) {
+      const q = el('div', 'cuentas'), r = (n, i, s) => { if (i) q.append(fila(n, s + dinero(i))); }, z = fila('Capacidad de ahorro', dinero(cap.total)); z.lastChild.className = cap.total < 0 ? 'mal' : 'bien';
+      r('Ingresado', cap.ingresado, '+'); r('IVA que cobraste', cap.iva, '-'); r('Gastado', cap.gastado, '-'); r('IVA que deduces', cap.deducido, '+'); r('Pagado con el IVA retenido', cap.reserva, '+'); q.append(z); y.append(q);
+    }
+    P.append(y);
     const cli = [...new Set(ent.map((m) => m.concepto))].map((n) => { const ms = ent.filter((m) => m.concepto === n), k = E.config.clientes.find((c) => c.nombre === n); return { id: 'e-' + n, nombre: n, icono: k ? k.icono : ms[0].grupo === 'devolucion' ? 'devuelve' : 'entra', total: M.suma(ms, (m) => m.eur), movs: ms }; });
     P.append(el('h2', '', 'Ingresos'), cli.length ? plegables(cli, () => inicio()) : el('p', 'suave', 'Aún no hay ingresos.'));
     const con = v.grupos.filter((k) => k.movs.length); P.append(el('h2', '', 'Gastos'), con.length ? plegables(con, () => inicio()) : el('p', 'suave', 'Aún no hay pagos.'));

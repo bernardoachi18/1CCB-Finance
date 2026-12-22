@@ -48,6 +48,10 @@ button.bola{padding:0}
 .bola .nom{font-weight:600;margin-top:8px;line-height:1.25}
 .roja .aro{border:3px solid var(--rojo);color:var(--rojo)}
 .llena .aro{background:var(--bosque);color:var(--lima)}
+.buena .aro{border:3px solid var(--verde);color:var(--verde)}
+.netos>.bola{width:calc(50% - 5px);align-self:center}
+.cuentas{display:flex;flex-direction:column;gap:10px;border-top:1px solid var(--linea);padding-top:14px;font-size:14px}
+.cuentas .fila:last-child{border-top:1px solid var(--linea);padding-top:10px;font-weight:600}
 .clara .aro{background:var(--lima);color:#113e34}
 .chicos{border-top:1px solid var(--linea);padding-top:18px;row-gap:16px}
 .chicos .aro{max-width:104px}
