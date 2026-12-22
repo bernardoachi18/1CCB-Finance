@@ -130,6 +130,9 @@
   // Dinero previsto en el banco, mes a mes. Los cobros atrasados no cuentan hasta que se les ponga otra fecha.
   // Solo cuentan los gastos fijos marcados como obligatorios. Si no tienen día de cobro se restan al empezar el mes, que es el caso más prudente.
   const diaDe = (mes, dia) => mes + '-' + String(Math.min(dia, new Date(+mes.slice(0, 4), +mes.slice(5), 0).getDate())).padStart(2, '0');
+  // Ingresos que se repiten cada mes. El de un mes está cobrado si se registró desde Próximos (ref «id:mes») o con un ingreso normal del mismo cliente ese mes.
+  const cobrado = (e, x, m) => vivos(e).some((v) => v.tipo === 'ingreso' && (v.ref === x.id + ':' + m || (!v.ref && v.mes === m && v.concepto === x.nombre)));
+  const fijosDe = (e, m) => (e.config.recurrentes || []).filter((x) => !x.baja && x.desde <= m && !cobrado(e, x, m));
   // Desde cuatro días antes del cobro: gastos con día fijo, sin registrar este mes, que no caben en la cuenta en euros.
   function avisos(e, hoy) {
     const mes = hoy.slice(0, 7), k = saldos(e).cuentas.find((c) => c.pais === 'ES') || saldos(e).cuentas[0];
@@ -143,21 +146,23 @@
       ...abiertos(e, 'cobros').map((x) => { const z = factura(c, x.base, x.pais); return { clase: 'cobro', x, fecha: x.vence, nombre: x.nombre, nota: x.nota, eur: aEur(c, z.banco, pais(x.pais)), iva: z.iva }; }),
       ...deudores(e).filter((x) => x.vence).map((x) => ({ clase: 'deben', x, fecha: x.vence, nombre: x.nombre, nota: x.nota || 'Te devuelve', eur: x.queda, iva: 0 })),
     ];
+    // Se cuenta con el último día en que suele llegar, que es el caso más prudente.
+    const repite = (m) => fijosDe(e, m).map((x) => { const f = diaDe(m, x.dia); return { clase: 'recurrente', x, mes: m, fecha: f, dia: f, nombre: x.nombre, nota: 'Todos los meses', eur: aEur(c, factura(c, x.base, x.pais).banco, pais(x.pais)), iva: factura(c, x.base, x.pais).iva }; });
     const salidas = [
       ...abiertos(e, 'cuotas').map((x) => ({ clase: 'cuota', x, fecha: x.vence, nombre: x.nombre, nota: 'IVA', eur: -x.importe, iva: 0 })),
       ...abiertos(e, 'planes').map((x) => ({ clase: 'plan', x, fecha: x.vence, nombre: x.nombre, nota: x.nota, eur: -x.importe, iva: 0 })),
     ].map((x) => ({ ...x, tarde: x.fecha < hoy, dia: x.fecha < hoy ? hoy : x.fecha }));
     const orden = (a, b) => a.dia.localeCompare(b.dia) || b.eur - a.eur;
-    const atrasados = entradas.filter((x) => x.fecha < hoy).map((x) => ({ ...x, tarde: true, dia: x.fecha })).sort(orden);
+    const atrasados = [...entradas, ...repite(sigMes(mes, -1)), ...repite(mes)].filter((x) => x.fecha < hoy).map((x) => ({ ...x, tarde: true, dia: x.fecha })).sort(orden);
     const l = [...entradas.filter((x) => x.fecha >= hoy).map((x) => ({ ...x, dia: x.fecha })), ...salidas].filter((x) => x.dia.slice(0, 7) <= sigMes(mes, 24)).sort(orden);
-    const fin = l.reduce((m, x) => (x.dia.slice(0, 7) > m ? x.dia.slice(0, 7) : m), sigMes(mes));
+    const fin = l.reduce((m, x) => (x.dia.slice(0, 7) > m ? x.dia.slice(0, 7) : m), sigMes(mes, (c.recurrentes || []).some((x) => !x.baja) ? 3 : 1));
     let saldo = suma(s.cuentas, (k) => k.eur), iva = s.iva, falta = null;
     const lista = [], mira = (nombre, m) => { if (saldo < 0 && !falta) falta = { mes: m, nombre, importe: -saldo }; };
     for (let m = mes; m <= fin; m = sigMes(m)) {
       const inicial = saldo, todos = pendientes(e, m).filter((x) => x.clase === 'fijo' && x.obligatorio), fijos = todos.filter((x) => !x.dia);
       const conDia = todos.filter((x) => x.dia).map((x) => { const f = diaDe(m, x.dia); return { clase: 'fijo', x, fecha: f, nombre: x.nombre, nota: '', eur: -x.importe, iva: -(x.deduce || 0), tarde: f < hoy, dia: f < hoy ? hoy : f }; });
       saldo -= suma(fijos, (x) => x.importe); iva = Math.max(0, iva - suma(fijos, (x) => x.deduce || 0)); mira('', m);
-      const eventos = [...l.filter((x) => x.dia.slice(0, 7) === m), ...conDia].sort(orden);
+      const eventos = [...l.filter((x) => x.dia.slice(0, 7) === m), ...conDia, ...repite(m).filter((x) => x.fecha >= hoy)].sort(orden);
       eventos.forEach((x) => { saldo += x.eur; iva = Math.max(0, iva + (x.x.reserva ? x.eur : x.iva)); mira(x.nombre, m); });
       lista.push({ mes: m, inicial, fijos, eventos, saldo, iva });
     }

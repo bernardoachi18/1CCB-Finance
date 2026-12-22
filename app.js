@@ -58,7 +58,7 @@
   function avisar(t, ms = 4200) { clearTimeout(reloj); $('aviso').textContent = t; reloj = setTimeout(() => ($('aviso').textContent = ''), ms); }
 
   // ---------- Datos: copia local, cola de envíos y hoja de Google ----------
-  const VERSION = 11; // La misma que en sw.js
+  const VERSION = 12; // La misma que en sw.js
   const K = DEMO ? 'demo-' : '1ccb-';
   const guarda = (k, v) => { try { localStorage.setItem(K + k, JSON.stringify(v)); return true; } catch { return false; } };
   const lee = (k) => { try { return JSON.parse(localStorage.getItem(K + k)); } catch { return null; } };
@@ -434,7 +434,7 @@
     if (u.atrasados.length) { const c = el('div', 'lista'); u.atrasados.forEach((x) => c.append(linea(x))); P.append(el('h2', '', 'Atrasados'), c, el('p', 'suave', 'No los sumo hasta que lleguen o les pongas otra fecha.')); }
     P.append(el('p', 'suave', 'Solo resto lo obligatorio, las cuotas de IVA y lo que agregas aquí. Comida, transporte y lo demás no están contados.'));
     u.lista.forEach((m, i) => {
-      if (i > 1 && m.eventos.every((x) => x.clase === 'fijo')) { const f = fila(nomMes(m.mes) + ' · solo lo obligatorio', dinero(m.saldo), m.saldo < 0 ? 'mal' : ''); P.append(caja('', f)); return; }
+      if (i > 1 && m.eventos.every((x) => x.clase === 'fijo' || (i > 3 && x.clase === 'recurrente'))) { const f = fila(nomMes(m.mes) + ' · solo lo fijo', dinero(m.saldo), m.saldo < 0 ? 'mal' : ''); P.append(caja('', f)); return; }
       const c = el('div', 'lista'), f = el('div', 'final'), z = el('div', 'fila');
       c.append(fila('Empiezas con', dinero(m.inicial), 'aprox'));
       m.fijos.forEach((x) => c.append(fila(x.nombre, '-' + dinero(x.importe), 'aprox'))); m.eventos.forEach((x) => c.append(linea(x)));
@@ -446,11 +446,11 @@
     if (x.clase === 'deben') return mePago(x.x, () => ir(proximos));
     if (x.clase === 'fijo') return pago3(M.GRUPOS.find((g) => g.id === x.x.grupo), x.x, () => ir(proximos), x.fecha.slice(0, 7));
     if (x.clase === 'cuota') return pago3(M.GRUPOS.find((g) => g.id === 'iva'), x.x, () => ir(proximos));
-    pantalla(2, x.nombre, () => ir(proximos), true); const y = x.x, c = caja('');
-    if (x.clase === 'cobro') {
-      const q = cuenta(y.pais), z = M.factura(E.config, y.base, y.pais); c.append(fila('Te pagan el', fecha(y.vence))); if (y.nota) c.append(fila('Trabajo', y.nota)); if (y.trabajo) c.append(fila('Hecho el', fecha(y.trabajo)));
+    pantalla(2, x.nombre, () => ir(proximos), true); const y = x.x, c = caja(''), rec = x.clase === 'recurrente';
+    if (x.clase === 'cobro' || rec) {
+      const q = cuenta(y.pais), z = M.factura(E.config, y.base, y.pais); c.append(rec ? fila('Te pagan', (y.de && y.de < y.dia ? 'Del ' + y.de + ' al ' : 'El ') + y.dia + ' de cada mes') : fila('Te pagan el', fecha(y.vence))); if (rec) c.append(fila('Este pago', nomMes(x.mes))); if (y.nota) c.append(fila('Trabajo', y.nota)); if (y.trabajo) c.append(fila('Hecho el', fecha(y.trabajo)));
       c.append(fila('Neto', dinero(z.neto, q.moneda))); if (z.iva) c.append(fila('IVA retenido', dinero(z.iva, q.moneda))); c.append(fila('Llega a ' + q.nombre, dinero(z.banco, q.moneda)));
-      P.append(c, bot('principal', 'Ya me pagaron', () => ingreso2({ nombre: y.nombre, pais: y.pais, base: y.base }, y)), bot('segundo', 'Editar', () => cobro2(null, y)));
+      P.append(c, bot('principal', 'Ya me pagaron', () => ingreso2({ nombre: y.nombre, pais: y.pais, base: y.base }, rec ? { id: y.id + ':' + x.mes } : y)), bot('segundo', 'Editar', () => cobro2(null, y)));
     } else {
       c.append(fila('Fecha', fecha(y.vence)), fila('Cantidad', dinero(y.importe))); if (y.nota) c.append(fila('Nota', y.nota));
       P.append(c, bot('principal', 'Ya lo pagué', () => pago3(M.GRUPOS.find((g) => g.id === 'personal'), y, () => ir(proximos))), bot('segundo', 'Editar', () => plan2(y)));
@@ -469,16 +469,24 @@
   function cobro2(k, y) {
     pantalla(2, y ? y.nombre : k ? k.nombre : 'Otros', y ? () => ir(proximos) : cobro1, true); let pais = (y || k || { pais: 'ES' }).pais, nom; const chips = [];
     if (!k) { const d = el('div', 'dos'); [['ES', 'España'], ['EC', 'Ecuador']].forEach(([p, n]) => { const b = bot('chip', n, () => { pais = p; calc(); }); chips.push([b, p]); d.append(b); }); nom = campo('Cliente', y && y.nombre, 'Nombre del cliente'); P.append(d, nom.l); }
-    const c = campo('', editar((y || k || {}).base), '00,00', 'num'), v = campo('¿Qué día te pagan?', y && y.vence, '', 'date'), q = campo('¿Qué trabajo es? (opcional)', y && y.nota, 'Sesión de fotos'), t = campo('¿Cuándo lo hiciste? (opcional)', y && y.trabajo, '', 'date'), r = caja(''), e = fallo(nom, c, v, t);
+    const c = campo('', editar((y || k || {}).base), '00,00', 'num'), v = campo('¿Qué día te pagan?', y && y.vence, '', 'date'), rep = marca('Se repite todos los meses', y && y.dia), d1 = campo('Suele llegar desde el día (opcional)', y && y.de ? String(y.de) : '', '20'), d2 = campo('Como muy tarde, el día', y && y.dia ? String(y.dia) : '', '25'), q = campo('¿Qué trabajo es? (opcional)', y && y.nota, 'Sesión de fotos'), t = campo('¿Cuándo lo hiciste? (opcional)', y && y.trabajo, '', 'date'), r = caja(''), e = fallo(nom, c, v, t, d1, d2);
+    [d1, d2].forEach((x) => { x.i.inputMode = 'numeric'; }); rep.l.hidden = !!y;
+    const ver = () => { const o = rep.i.checked; d1.l.hidden = d2.l.hidden = !o; v.l.hidden = q.l.hidden = t.l.hidden = o; }; rep.i.onchange = ver; ver();
     function calc() {
       const u = cuenta(pais), z = M.factura(E.config, M.leer(c.i.value), pais); chips.forEach(([b, p]) => b.setAttribute('aria-pressed', p === pais)); c.s.textContent = pais === 'EC' ? 'Cantidad (US$)' : 'Base imponible (€)';
       r.replaceChildren(fila('Neto', dinero(z.neto, u.moneda))); if (pais !== 'EC') r.append(fila('IVA retenido', dinero(z.iva))); r.append(fila('Llega a ' + u.nombre, dinero(z.banco, u.moneda)));
     }
     c.i.addEventListener('input', calc); calc();
-    P.append(c.l, r, v.l, q.l, t.l, e, bot('principal', 'Guardar', () => {
-      const nn = nom ? nom.i.value.trim() : k.nombre, b = M.leer(c.i.value); if (!nn || !b) { e.textContent = 'Completa el cliente y la cantidad.'; return; } if (!futura(v.i.value, e)) return;
+    P.append(c.l, r, rep.l, v.l, d1.l, d2.l, q.l, t.l, e, bot('principal', 'Guardar', () => {
+      const nn = nom ? nom.i.value.trim() : k.nombre, b = M.leer(c.i.value); if (!nn || !b) { e.textContent = 'Completa el cliente y la cantidad.'; return; }
+      if (rep.i.checked) {
+        const ok = (x) => /^([1-9]|[12]\d|3[01])$/.test(x), a = d1.i.value.trim(), z = d2.i.value.trim();
+        if (!ok(z) || (a && (!ok(a) || +a > +z))) { e.textContent = 'Escribe días del 1 al 31, y el primero no puede ser mayor que el último.'; return; }
+        const m = hoy().slice(0, 7); guardaEn('recurrentes', y, { nombre: nn, pais, base: b, de: +a || 0, dia: +z, ...(y ? {} : { desde: +z < +hoy().slice(8) ? M.sigMes(m) : m }) }); return;
+      }
+      if (!futura(v.i.value, e)) return;
       guardaEn('cobros', y, { nombre: nn, pais, base: b, vence: v.i.value, nota: q.i.value.trim(), trabajo: t.i.value });
-    })); if (y) P.append(quitaDe('cobros', y));
+    })); if (y) P.append(quitaDe(y.dia ? 'recurrentes' : 'cobros', y));
   }
   function plan2(y) {
     pantalla(2, y ? y.nombre : 'Voy a pagar', () => ir(proximos), true); const n = campo('¿En qué?', y && y.nombre, 'Viaje'), c = campo('Cantidad (€)', y ? editar(y.importe) : '', '00,00 €', 'num'), v = campo('¿Cuándo?', y && y.vence, '', 'date'), q = campo('Nota (opcional)', y && y.nota, 'Vuelos y hotel'), e = fallo(n, c, v);
