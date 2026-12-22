@@ -157,17 +157,19 @@
     const l = [...entradas.filter((x) => x.fecha >= hoy).map((x) => ({ ...x, dia: x.fecha })), ...salidas].filter((x) => x.dia.slice(0, 7) <= sigMes(mes, 24)).sort(orden);
     const fin = l.reduce((m, x) => (x.dia.slice(0, 7) > m ? x.dia.slice(0, 7) : m), sigMes(mes, (c.recurrentes || []).some((x) => !x.baja) ? 3 : 1));
     let saldo = suma(s.cuentas, (k) => k.eur), iva = s.iva, falta = null;
-    const lista = [], mira = (nombre, m) => { if (saldo < 0 && !falta) falta = { mes: m, nombre, importe: -saldo }; };
+    // Todo se paga desde la cuenta de España: lo que hay en otros bancos no sirve para saber si alcanza.
+    const esp = s.cuentas.find((k) => k.id === pais('ES')); let caja = esp.eur;
+    const lista = [], mira = (nombre, m) => { if (caja < 0 && !falta) falta = { mes: m, nombre, importe: -caja }; };
     for (let m = mes; m <= fin; m = sigMes(m)) {
-      const inicial = saldo, todos = pendientes(e, m).filter((x) => x.clase === 'fijo' && x.obligatorio), fijos = todos.filter((x) => !x.dia).map((x) => { saldo -= x.importe; iva = Math.max(0, iva - (x.deduce || 0)); return { ...x, sinDinero: saldo < 0 }; });
+      const inicial = saldo, todos = pendientes(e, m).filter((x) => x.clase === 'fijo' && x.obligatorio), fijos = todos.filter((x) => !x.dia).map((x) => { saldo -= x.importe; caja -= x.importe; iva = Math.max(0, iva - (x.deduce || 0)); return { ...x, sinDinero: caja < 0 }; });
       mira('', m);
       const conDia = todos.filter((x) => x.dia).map((x) => { const f = diaDe(m, x.dia); return { clase: 'fijo', x, fecha: f, nombre: x.nombre, nota: '', eur: -x.importe, iva: -(x.deduce || 0), tarde: f < hoy, dia: f < hoy ? hoy : f }; });
       const eventos = [...l.filter((x) => x.dia.slice(0, 7) === m), ...conDia, ...repite(m).filter((x) => x.fecha >= hoy)].sort(orden);
-      // sinDinero: al llegar ese día, lo que queda en el banco no alcanza para pagarlo.
-      eventos.forEach((x) => { saldo += x.eur; x.sinDinero = x.eur < 0 && saldo < 0; iva = Math.max(0, iva + (x.x.reserva ? x.eur : x.iva)); mira(x.nombre, m); });
-      lista.push({ mes: m, inicial, fijos, eventos, saldo, iva });
+      // sinDinero: al llegar ese día, lo que queda en esa cuenta no alcanza para pagarlo.
+      eventos.forEach((x) => { saldo += x.eur; if (x.eur < 0 || !x.x.pais || pais(x.x.pais) === esp.id) caja += x.eur; x.sinDinero = x.eur < 0 && caja < 0; iva = Math.max(0, iva + (x.x.reserva ? x.eur : x.iva)); mira(x.nombre, m); });
+      lista.push({ mes: m, inicial, fijos, eventos, saldo, iva, caja });
     }
-    return { atrasados, lista, falta };
+    return { atrasados, lista, falta, cuenta: esp.nombre };
   }
   const api = { GRUPOS, suma, redondo, sigMes, distancia, leer, aEur, factura, vivos, saldos, pendientes, deudores, cuotasFuturas, resumen, meses, quedaParaTi, prevision, cierres, meta, reparto, abiertos, avisos, futuro };
   if (typeof module !== 'undefined') module.exports = api;
