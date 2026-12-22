@@ -65,6 +65,7 @@ svg{display:block;flex:none}
 .dentro .fila{min-height:46px;font-size:14px}
 .dentro button{font-size:13px;color:var(--suave);padding:0 10px;text-decoration:underline;text-underline-offset:3px}
 .linea{padding:12px 0}
+.nota{display:block}
 .empuje{background:var(--lima);color:#113e34;border-radius:22px;padding:18px;display:flex;flex-direction:column;gap:12px}
 .empuje p{font-size:16px}
 .empuje b{font-size:32px;letter-spacing:-.8px}

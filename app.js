@@ -19,7 +19,7 @@
     fuego: 'M12 3q6 5 6 11a6 6 0 0 1-12 0q0-3 2-5 1 3 3 3 2-4 1-9z', wifi: 'M4 10q8-7 16 0M7 13.5q5-4 10 0M10 17q2-1.500 4 0', tel: 'M8 3h8v18H8zM11 18h2',
     edificio: 'M5 21V4h9v17M14 9h5v12M3 21h18M8 8h3M8 12h3M8 16h3', calc: 'M6 3h12v18H6zM9 7h6M9 12h.01M12 12h.01M15 12h.01M9 16h.01M12 16h.01M15 16h.01',
     carnet: 'M3 6h18v12H3zM7 10h3v3H7zM13 10h5M13 14h5', chat: 'M4 5h16v11H10l-5 4v-4H4z', nota: 'M9 18V5l10-2v13M9 18a2.500 2.500 0 1 1-5 0 2.500 2.500 0 0 1 5 0M19 16a2.500 2.500 0 1 1-5 0 2.500 2.500 0 0 1 5 0',
-    ajustes: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4', ahorro: 'M4 8h16v12H4zM8 8V4h8v4M12 11v5M9.500 14l2.500 2.500 2.500-2.500',
+    ajustes: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4', devuelve: 'M9 7 4 12l5 5M4 12h11a5 5 0 0 0 5-5V5', ahorro: 'M4 8h16v12H4zM8 8V4h8v4M12 11v5M9.500 14l2.500 2.500 2.500-2.500',
   };
   const NS = 'http://www.w3.org/2000/svg';
   const sv = (t, a, ...h) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); e.append(...h); return e; };
@@ -190,6 +190,7 @@
       x.firstChild.append(el('span', '', 'Tu neto'), v);
       s.cuentas.forEach((c) => x.append(fila(c.nombre, dinero(c.saldo, c.moneda))));
       x.append(fila('IVA guardado, ya descontado', dinero(s.iva), 'suave'));
+      const td = M.suma(M.deudores(E), (y) => y.queda); if (td) x.append(fila('Te deben, aún sin contar', dinero(td), 'suave'));
       if (s.neto < 0) x.append(el('p', 'suave', 'Sale negativo porque en tus cuentas hay menos dinero que el IVA que deberías tener guardado.'));
       P.append(x);
     }
@@ -203,7 +204,39 @@
   // ---------- Ingreso ----------
   function ingreso() {
     pantalla(0, 'Ingreso', aInicio, true); const d = el('div', 'uno');
-    E.config.clientes.forEach((k) => d.append(op(k.nombre, k.icono, () => ingreso2(k)))); d.append(op('Otros', 'puntos', () => ingreso2(null))); P.append(d);
+    E.config.clientes.forEach((k) => d.append(op(k.nombre, k.icono, () => ingreso2(k))));
+    d.append(op('Me deben', 'devuelve', deben), op('Otros', 'puntos', () => ingreso2(null))); P.append(d);
+  }
+  function deben() {
+    pantalla(0, 'Me deben', ingreso, true); const l = M.deudores(E);
+    if (!l.length) P.append(el('p', 'suave', 'Ahora mismo nadie te debe dinero.'));
+    else P.append(caja('verde', el('div', 'fila'))), P.lastChild.firstChild.append(el('span', '', 'En total'), el('strong', '', dinero(M.suma(l, (x) => x.queda))));
+    l.forEach((x) => {
+      const c = caja(''), f = el('div', 'fila'), t = el('span', '', x.nombre), tarde = x.vence && x.vence < hoy();
+      if (x.nota) t.append(el('span', 'suave nota', x.nota));
+      if (x.vence) t.append(el('span', 'suave nota' + (tarde ? ' mal' : ''), (tarde ? 'Desde el ' : 'Para el ') + fecha(x.vence)));
+      f.append(t, el('strong', '', dinero(x.queda))); const d = el('div', 'dos'), a = bot('principal', 'Ya me pagó', () => mePago(x)), b = bot('segundo', 'Editar', () => deudor(x));
+      a.setAttribute('aria-label', 'Ya me pagó ' + x.nombre); b.setAttribute('aria-label', 'Editar ' + x.nombre); d.append(a, b); c.append(f, d); P.append(c);
+    });
+    P.append(bot('segundo', 'Agregar persona', () => deudor(null)));
+  }
+  function mePago(x) {
+    pantalla(0, x.nombre, deben, true); const c = campo('Cantidad (€)', editar(x.queda), '00,00 €', 'num'), f = campo('Fecha', hoy(), '', 'date'), e = fallo(c, f); f.i.max = hoy();
+    P.append(c.l, el('p', 'suave', 'Entra en ' + cuenta('ES').nombre + ' sin IVA ni IRPF. Si te pagó solo una parte, cambia la cantidad.'), f.l, e, bot('principal', 'Confirmar', () => {
+      const i = M.leer(c.i.value); if (!i) { e.textContent = 'Escribe una cantidad.'; return; }
+      if (i > x.queda) { e.textContent = 'Solo te debe ' + dinero(x.queda) + '.'; return; }
+      if (!fechaOk(f.i.value, e)) return;
+      mover({ tipo: 'ingreso', grupo: 'devolucion', concepto: x.nombre + ' · me devolvió', cuenta: cuenta('ES').id, importe: i, ref: x.id, fecha: f.i.value });
+      hecho(i === x.queda ? x.nombre + ' ya no te debe nada' : x.nombre + ' aún te debe ' + dinero(x.queda - i));
+    }));
+  }
+  function deudor(x) {
+    pantalla(0, x ? x.nombre : 'Me deben', deben, true); const n = campo('Nombre', x && x.nombre, 'Nombre'), q = campo('¿De qué? (opcional)', x && x.nota, 'Cena'), c = campo(x ? 'Lo que te debe ahora (€)' : 'Cantidad (€)', x ? editar(x.queda) : '', '00,00 €', 'num'), v = campo('¿Para cuándo? (opcional)', x && x.vence, '', 'date'), e = fallo(n, c);
+    P.append(n.l, q.l, c.l, v.l, e, bot('principal', 'Guardar', () => {
+      const i = M.leer(c.i.value), nn = n.i.value.trim(); if (!nn || !i) { e.textContent = 'Completa el nombre y la cantidad.'; return; }
+      cambiar((k) => { k.deben = k.deben || []; const y = x && k.deben.find((z) => z.id === x.id), d = { nombre: nn, nota: q.i.value.trim(), vence: v.i.value }; if (y) Object.assign(y, d, { importe: y.importe - x.queda + i }); else k.deben.push({ id: uid(), importe: i, ...d }); }); deben(); avisar('Guardado');
+    }));
+    if (x) P.append(bot('segundo mal', 'Quitar de la lista', () => { cambiar((k) => { k.deben.find((z) => z.id === x.id).baja = true; }); deben(); avisar(x.nombre + ' ya no está en la lista'); }));
   }
   function ingreso2(k) {
     pantalla(0, k ? k.nombre : 'Otros', ingreso, true);
@@ -382,7 +415,7 @@
     if (!d) {
       const m = hoy().slice(0, 7), a = M.sigMes(m, -2), b = M.sigMes(m, -1), p = (id, mes, grupo, concepto, importe, ref) => ({ id: 'demo_' + id, fecha: mes + '-01', mes, tipo: 'pago', grupo, concepto, cuenta: 'a', importe, eur: importe, base: 0, iva: 0, irpf: 0, reserva: 0, ref: ref || '', anulado: false });
       const g = (id, nombre, grupo, importe, variable) => ({ id: 'g_' + id, nombre, grupo, importe, variable: !!variable, desde: a });
-      d = { config: { version: 1, inicio: a, cambio: 9000, iva: 2100, irpf: 700, meta: 1500000, metaMes: M.sigMes(m, 12), ahorroInicial: 0, paraTi: 25000, previsto: { super: 20000, transporte: 8000 }, cuentas: [{ id: 'a', nombre: 'Banco Uno', moneda: 'EUR', inicial: 420000, pais: 'ES' }, { id: 'b', nombre: 'Banco Dos', moneda: 'USD', inicial: 80000, pais: 'EC' }], clientes: [{ id: 'c1', nombre: 'Cliente Norte', icono: 'feliz', base: 200000, pais: 'ES' }, { id: 'c2', nombre: 'Cliente Sur', icono: 'bolos', base: 30000, pais: 'EC' }], gastos: [g(1, 'Alquiler', 'casa', 60000), g(2, 'Electricidad', 'casa', 4000, 1), g(3, 'Agua', 'casa', 2500, 1), g(4, 'Internet', 'casa', 3000), g(5, 'Gestoría', 'trabajo', 7000), g(6, 'Autónomo', 'trabajo', 9000), g(7, 'Gimnasio', 'personal', 4000), g(8, 'Spotify', 'suscripciones', 1200)], cuotas: [{ id: 'q1', nombre: '2T · Última cuota', vence: M.sigMes(m, 0) + '-01', importe: 20000, reserva: false }, { id: 'q2', nombre: '3T · Primera cuota', vence: M.sigMes(m) + '-05', importe: 21000, reserva: false }], cierres: {} }, movs: [] };
+      d = { config: { version: 1, inicio: a, cambio: 9000, iva: 2100, irpf: 700, meta: 1500000, metaMes: M.sigMes(m, 12), ahorroInicial: 0, paraTi: 25000, previsto: { super: 20000, transporte: 8000 }, cuentas: [{ id: 'a', nombre: 'Banco Uno', moneda: 'EUR', inicial: 420000, pais: 'ES' }, { id: 'b', nombre: 'Banco Dos', moneda: 'USD', inicial: 80000, pais: 'EC' }], clientes: [{ id: 'c1', nombre: 'Cliente Norte', icono: 'feliz', base: 200000, pais: 'ES' }, { id: 'c2', nombre: 'Cliente Sur', icono: 'bolos', base: 30000, pais: 'EC' }], gastos: [g(1, 'Alquiler', 'casa', 60000), g(2, 'Electricidad', 'casa', 4000, 1), g(3, 'Agua', 'casa', 2500, 1), g(4, 'Internet', 'casa', 3000), g(5, 'Gestoría', 'trabajo', 7000), g(6, 'Autónomo', 'trabajo', 9000), g(7, 'Gimnasio', 'personal', 4000), g(8, 'Spotify', 'suscripciones', 1200)], cuotas: [{ id: 'q1', nombre: '2T · Última cuota', vence: M.sigMes(m, 0) + '-01', importe: 20000, reserva: false }, { id: 'q2', nombre: '3T · Primera cuota', vence: M.sigMes(m) + '-05', importe: 21000, reserva: false }], cierres: {}, deben: [{ id: 'p1', nombre: 'Ana', nota: 'Cena', importe: 5000, vence: b + '-10' }] }, movs: [] };
       let n = 0; [a, b].forEach((x) => d.config.gastos.forEach((y) => d.movs.push(p(++n, x, y.grupo, y.nombre, y.importe, y.id))));
       d.movs.push(p(++n, a, 'super', 'Supermercado', 18640), p(++n, b, 'super', 'Supermercado', 21275), p(++n, b, 'parati', 'Cena', 15150), p(++n, m, 'casa', 'Alquiler', 60000, 'g_1'), { ...p(++n, a, '', 'Ahorro', 85000), tipo: 'ahorro' }, { ...p(++n, b, '', 'Ahorro', 95000), tipo: 'ahorro' }); d.config.cierres[a] = 'no';
     }

@@ -54,6 +54,9 @@
       .map((q) => ({ ...q, grupo: 'iva', clase: 'cuota' }));
     return [...cuotas.sort((a, b) => a.vence.localeCompare(b.vence)), ...fijos];
   }
+  // Dinero que otras personas devuelven. No es un ingreso profesional: no lleva IVA ni IRPF.
+  const deudores = (e) =>
+    (e.config.deben || []).map((d) => ({ ...d, queda: d.importe - suma(vivos(e).filter((m) => m.ref === d.id), (m) => m.eur) })).filter((d) => !d.baja && d.queda > 0);
   const cuotasFuturas = (e, mes) =>
     e.config.cuotas
       .filter((q) => q.vence.slice(0, 7) > mes && !vivos(e).some((m) => m.ref === q.id))
@@ -68,7 +71,7 @@
     return {
       gastado: suma(p, (m) => m.eur),
       ahorrado: suma(vivos(e).filter((m) => m.tipo === 'ahorro' && m.mes === mes), (m) => m.eur),
-      ingresado: suma(vivos(e).filter((m) => m.tipo === 'ingreso' && m.mes === mes), (m) => m.eur - m.iva),
+      ingresado: suma(vivos(e).filter((m) => m.tipo === 'ingreso' && m.grupo !== 'devolucion' && m.mes === mes), (m) => m.eur - m.iva),
       grupos,
     };
   }
@@ -115,7 +118,7 @@
     pon('Para ti', Math.max(0, quedaParaTi(e, mes)));
     return { lineas, ahorro: resta };
   }
-  const api = { GRUPOS, suma, redondo, sigMes, distancia, leer, aEur, factura, vivos, saldos, pendientes, cuotasFuturas, resumen, meses, quedaParaTi, prevision, cierres, meta, reparto };
+  const api = { GRUPOS, suma, redondo, sigMes, distancia, leer, aEur, factura, vivos, saldos, pendientes, deudores, cuotasFuturas, resumen, meses, quedaParaTi, prevision, cierres, meta, reparto };
   if (typeof module !== 'undefined') module.exports = api;
   else raiz.Motor = api;
 })(this);
