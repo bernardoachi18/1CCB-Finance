@@ -296,6 +296,11 @@
     }));
     P.append(bot(rep.ahorro ? 'segundo' : 'principal', rep.ahorro ? 'Ahora no' : 'Listo', () => hecho('Ingreso registrado')));
   }
+  function deduceOk(d, total, e) {
+    const t = d.i.value.trim(), n = M.leer(t);
+    if ((!t || n || /^0+([.,]0{1,2})?$/.test(t)) && n < total) return true;
+    e.textContent = 'El IVA que deduces tiene que ser menor que la cantidad. Déjalo vacío si no hay.'; return false;
+  }
   function fechaOk(v, e) {
     if (/^20\d\d-\d\d-\d\d$/.test(v) && v <= hoy() && v.slice(0, 7) >= E.config.inicio) return true;
     e.textContent = 'Elige una fecha entre ' + nomMes(E.config.inicio) + ' y hoy.'; return false;
@@ -327,16 +332,17 @@
     if (g.id === 'parati') { const q = M.quedaParaTi(E, hoy().slice(0, 7)); P.append(el('p', 'suave', q < 0 ? 'Te has pasado ' + dinero(-q) + ' este mes' : 'Te quedan ' + dinero(q) + ' este mes')); }
     if (pide) { nom = campo('¿En qué?', '', g.id === 'parati' ? 'Cena' : 'Nombre del gasto'); P.append(nom.l); }
     const c = campo('Cantidad', x && !x.variable ? editar(x.importe) : '', '00,00 €', 'num'), f = campo('Fecha', hoy(), '', 'date'); f.i.max = hoy();
-    const cu = E.config.cuentas.length > 1 ? elige('Sale de', E.config.cuentas.map((k) => [k.id, k.nombre + (k.moneda === 'USD' ? ' (US$)' : '')]), cuenta('ES').id) : null, e = fallo(nom, c, f);
-    P.append(c.l, f.l); if (cu) P.append(cu.l);
+    const cu = E.config.cuentas.length > 1 ? elige('Sale de', E.config.cuentas.map((k) => [k.id, k.nombre + (k.moneda === 'USD' ? ' (US$)' : '')]), cuenta('ES').id) : null, dd = g.id === 'trabajo' ? campo('IVA que deduzco (€)', x ? editar(x.deduce) : '', '00,00 €') : null, e = fallo(nom, c, f, dd);
+    P.append(c.l); if (dd) { dd.i.inputMode = 'decimal'; P.append(dd.l); } P.append(f.l); if (cu) P.append(cu.l);
     P.append(e, bot('principal', 'Confirmar', () => {
       const i = M.leer(c.i.value), nn = x ? x.nombre : pide ? nom.i.value.trim() : g.nombre;
       if (!nn) { e.textContent = 'Escribe en qué fue.'; return; }
       if (!i) { e.textContent = 'Escribe una cantidad.'; return; }
       if (!fechaOk(f.i.value, e)) return;
+      const ded = dd ? M.leer(dd.i.value) : 0; if (dd && !deduceOk(dd, i, e)) return;
       const id = cu ? cu.i.value : cuenta('ES').id, eur = M.aEur(E.config, i, id), mes = mesFijo || f.i.value.slice(0, 7);
       if (x && M.vivos(E).some((m) => m.ref === x.id && (x.vence || m.mes === mes))) { e.textContent = 'Ese pago ya está registrado en ' + nomMes(mes) + '.'; return; }
-      mover({ tipo: 'pago', grupo: g.id, concepto: nn, cuenta: id, importe: i, eur, fecha: f.i.value, mes, ref: x ? x.id : '', reserva: x && x.reserva ? Math.min(eur, M.saldos(E).iva) : 0 });
+      mover({ tipo: 'pago', grupo: g.id, concepto: nn, cuenta: id, importe: i, eur, fecha: f.i.value, mes, iva: ded, ref: x ? x.id : '', reserva: x && x.reserva ? Math.min(eur, M.saldos(E).iva) : 0 });
       hecho(nn + ' · ' + dinero(eur));
     }));
   }
@@ -352,7 +358,7 @@
   function delMes(mes) {
     pantalla(1, nomMes(mes), () => ir(resumen), 'quieto'); ocupada = false;
     const r = M.resumen(E, mes), act = mes === hoy().slice(0, 7), d = el('div', 'dos'), a = caja('', el('span', '', 'Gastado'), el('strong', '', dinero(r.gastado))), b = caja('verde', el('span', '', 'Ahorrado'), el('strong', '', dinero(r.ahorrado)));
-    d.append(a, b); P.append(d, el('p', 'suave', 'Ingresos netos: ' + dinero(r.ingresado)));
+    d.append(a, b); P.append(d, el('p', 'suave', 'Ingresos netos: ' + dinero(r.ingresado) + (r.deducido ? ' · IVA deducido: ' + dinero(r.deducido) : '')));
     const ps = M.pendientes(E, mes).filter((x) => act || x.clase === 'fijo' || x.vence.slice(0, 7) === mes), h = el('div', 'fila'), t = el('h2', '', 'Pendiente');
     h.append(t, el('b', '', ps.length ? '≈ ' + dinero(M.suma(ps, (x) => x.importe)) : '')); P.append(h);
     if (!ps.length) P.append(el('p', 'suave', 'Todo pagado este mes.'));
@@ -425,8 +431,9 @@
     P.append(c.l, el('p', 'suave', 'Úsalo solo si no coincide con tu banco. No cuenta como ingreso ni como gasto.'), e, bot('principal', 'Guardar', () => { const s = c.i.value.trim(), i = M.leer(s); if (!i && !/^0+([.,]0{1,2})?$/.test(s)) { e.textContent = 'Escribe el saldo, por ejemplo 1200,50.'; return; } const d = i - k.saldo; if (d) mover({ tipo: 'ajuste', concepto: 'Corrección de saldo', cuenta: k.id, importe: d }); ajustes(); avisar('Saldo corregido'); }));
   }
   function gasto(g) {
-    pantalla(0, g ? g.nombre : 'Nuevo gasto fijo', ajustes, true); const n = campo('Nombre', g && g.nombre, 'Seguro'), q = elige('Conjunto', M.GRUPOS.filter((x) => x.fijo).map((x) => [x.id, x.nombre]), g ? g.grupo : 'casa'), c = campo('Cantidad al mes (€)', g ? editar(g.importe) : '', '00,00 €', 'num'), v = marca('Cambia cada mes', g && g.variable), e = fallo(n, c);
-    P.append(n.l, q.l, c.l, v.l, e, bot('principal', 'Guardar', () => { const i = M.leer(c.i.value); if (!n.i.value.trim() || !i) { e.textContent = 'Completa el nombre y la cantidad.'; return; } const d = { nombre: n.i.value.trim(), grupo: q.i.value, importe: i, variable: v.i.checked }; cambiar((k) => { const x = g && k.gastos.find((y) => y.id === g.id); if (x) Object.assign(x, d); else k.gastos.push({ id: 'g_' + uid(), desde: hoy().slice(0, 7), ...d }); }); ajustes(); avisar('Guardado'); }));
+    pantalla(0, g ? g.nombre : 'Nuevo gasto fijo', ajustes, true); const n = campo('Nombre', g && g.nombre, 'Seguro'), q = elige('Conjunto', M.GRUPOS.filter((x) => x.fijo).map((x) => [x.id, x.nombre]), g ? g.grupo : 'casa'), c = campo('Cantidad al mes (€)', g ? editar(g.importe) : '', '00,00 €', 'num'), v = marca('Cambia cada mes', g && g.variable), dd = campo('IVA que deduzco (€), solo con factura a tu nombre', g ? editar(g.deduce) : '', '00,00 €'), e = fallo(n, c, dd);
+    dd.i.inputMode = 'decimal'; const ver = () => { dd.l.hidden = q.i.value !== 'trabajo'; }; q.i.onchange = ver; ver();
+    P.append(n.l, q.l, c.l, dd.l, v.l, e, bot('principal', 'Guardar', () => { const i = M.leer(c.i.value); if (!n.i.value.trim() || !i) { e.textContent = 'Completa el nombre y la cantidad.'; return; } const tr = q.i.value === 'trabajo'; if (tr && !deduceOk(dd, i, e)) return; const d = { nombre: n.i.value.trim(), grupo: q.i.value, importe: i, variable: v.i.checked, deduce: tr ? M.leer(dd.i.value) : 0 }; cambiar((k) => { const x = g && k.gastos.find((y) => y.id === g.id); if (x) Object.assign(x, d); else k.gastos.push({ id: 'g_' + uid(), desde: hoy().slice(0, 7), ...d }); }); ajustes(); avisar('Guardado'); }));
     if (g) P.append(bot('segundo mal', 'Dejar de pagarlo', () => { cambiar((k) => { k.gastos.find((y) => y.id === g.id).baja = true; }); ajustes(); avisar(g.nombre + ' ya no saldrá en pendientes'); }));
   }
   function cliente(x) {
@@ -440,7 +447,7 @@
     if (!d) {
       const m = hoy().slice(0, 7), a = M.sigMes(m, -2), b = M.sigMes(m, -1), p = (id, mes, grupo, concepto, importe, ref) => ({ id: 'demo_' + id, fecha: mes + '-01', mes, tipo: 'pago', grupo, concepto, cuenta: 'a', importe, eur: importe, base: 0, iva: 0, irpf: 0, reserva: 0, ref: ref || '', anulado: false });
       const g = (id, nombre, grupo, importe, variable) => ({ id: 'g_' + id, nombre, grupo, importe, variable: !!variable, desde: a });
-      d = { config: { version: 1, inicio: a, cambio: 9000, iva: 2100, irpf: 700, meta: 1500000, metaMes: M.sigMes(m, 12), ahorroInicial: 0, paraTi: 25000, previsto: { super: 20000, transporte: 8000 }, cuentas: [{ id: 'a', nombre: 'Banco Uno', moneda: 'EUR', inicial: 420000, pais: 'ES' }, { id: 'b', nombre: 'Banco Dos', moneda: 'USD', inicial: 80000, pais: 'EC' }], clientes: [{ id: 'c1', nombre: 'Cliente Norte', icono: 'feliz', base: 200000, pais: 'ES' }, { id: 'c2', nombre: 'Cliente Sur', icono: 'bolos', base: 30000, pais: 'EC' }], gastos: [g(1, 'Alquiler', 'casa', 60000), g(2, 'Electricidad', 'casa', 4000, 1), g(3, 'Agua', 'casa', 2500, 1), g(4, 'Internet', 'casa', 3000), g(5, 'Gestoría', 'trabajo', 7000), g(6, 'Autónomo', 'trabajo', 9000), g(7, 'Gimnasio', 'personal', 4000), g(8, 'Spotify', 'suscripciones', 1200)], cuotas: [{ id: 'q1', nombre: '2T · Última cuota', vence: M.sigMes(m, 0) + '-01', importe: 20000, reserva: false }, { id: 'q2', nombre: '3T · Primera cuota', vence: M.sigMes(m) + '-05', importe: 21000, reserva: false }], cierres: {}, deben: [{ id: 'p1', nombre: 'Ana', nota: 'Cena', importe: 5000, vence: b + '-10' }] }, movs: [] };
+      d = { config: { version: 1, inicio: a, cambio: 9000, iva: 2100, irpf: 700, meta: 1500000, metaMes: M.sigMes(m, 12), ahorroInicial: 0, paraTi: 25000, previsto: { super: 20000, transporte: 8000 }, cuentas: [{ id: 'a', nombre: 'Banco Uno', moneda: 'EUR', inicial: 420000, pais: 'ES' }, { id: 'b', nombre: 'Banco Dos', moneda: 'USD', inicial: 80000, pais: 'EC' }], clientes: [{ id: 'c1', nombre: 'Cliente Norte', icono: 'feliz', base: 200000, pais: 'ES' }, { id: 'c2', nombre: 'Cliente Sur', icono: 'bolos', base: 30000, pais: 'EC' }], gastos: [g(1, 'Alquiler', 'casa', 60000), g(2, 'Electricidad', 'casa', 4000, 1), g(3, 'Agua', 'casa', 2500, 1), g(4, 'Internet', 'casa', 3000), { ...g(5, 'Gestoría', 'trabajo', 7260), deduce: 1260 }, g(6, 'Autónomo', 'trabajo', 9000), g(7, 'Gimnasio', 'personal', 4000), g(8, 'Spotify', 'suscripciones', 1200)], cuotas: [{ id: 'q1', nombre: '2T · Última cuota', vence: M.sigMes(m, 0) + '-01', importe: 20000, reserva: false }, { id: 'q2', nombre: '3T · Primera cuota', vence: M.sigMes(m) + '-05', importe: 21000, reserva: false }], cierres: {}, deben: [{ id: 'p1', nombre: 'Ana', nota: 'Cena', importe: 5000, vence: b + '-10' }] }, movs: [] };
       let n = 0; [a, b].forEach((x) => d.config.gastos.forEach((y) => d.movs.push(p(++n, x, y.grupo, y.nombre, y.importe, y.id))));
       d.movs.push(p(++n, a, 'super', 'Supermercado', 18640), p(++n, b, 'super', 'Supermercado', 21275), p(++n, b, 'parati', 'Cena', 15150), p(++n, m, 'casa', 'Alquiler', 60000, 'g_1'), { ...p(++n, a, '', 'Ahorro', 85000), tipo: 'ahorro' }, { ...p(++n, b, '', 'Ahorro', 95000), tipo: 'ahorro' }); d.config.cierres[a] = 'no';
     }

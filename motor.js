@@ -40,7 +40,7 @@
       const saldo = k.inicial + suma(v.filter((m) => m.cuenta === k.id), (m) => (m.tipo === 'ingreso' || m.tipo === 'ajuste' ? m.importe : -m.importe));
       return { ...k, saldo, eur: aEur(c, saldo, k.id) };
     });
-    const iva = Math.max(0, suma(v, (m) => (m.tipo === 'ingreso' ? m.iva : 0) - m.reserva));
+    const iva = Math.max(0, suma(v, (m) => (m.tipo === 'ingreso' ? m.iva : m.tipo === 'pago' ? -m.iva : 0) - m.reserva));
     return { cuentas, iva, neto: suma(cuentas, (k) => k.eur) - iva };
   }
   // Lo que queda por pagar en un mes: gastos fijos sin pago ese mes y cuotas vencidas o de ese mes.
@@ -72,6 +72,7 @@
       gastado: suma(p, (m) => m.eur),
       ahorrado: suma(vivos(e).filter((m) => m.tipo === 'ahorro' && m.mes === mes), (m) => m.eur),
       ingresado: suma(vivos(e).filter((m) => m.tipo === 'ingreso' && m.grupo !== 'devolucion' && m.mes === mes), (m) => m.eur - m.iva),
+      deducido: suma(p, (m) => m.iva),
       grupos,
     };
   }
@@ -113,7 +114,13 @@
     };
     if (antes < 0) { const n = Math.min(resta, -antes); resta -= n; lineas.push({ nombre: 'Reponer el IVA que falta', importe: n }); }
     const r = resumen(e, mes);
-    pon('Pagos pendientes', suma(pendientes(e, mes), (x) => x.importe));
+    // El IVA que se deduce y las cuotas que salen del IVA guardado no gastan dinero propio.
+    let guardado = saldos(e).iva;
+    pon('Pagos pendientes', suma(pendientes(e, mes), (x) => {
+      const c = x.reserva ? Math.min(guardado, x.importe) : Math.min(x.deduce || 0, x.importe);
+      if (x.reserva) guardado -= c;
+      return x.importe - c;
+    }));
     pon('Supermercado y transporte', suma(['super', 'transporte'], (g) => Math.max(0, prevision(e, hoy, g) - r.grupos.find((x) => x.id === g).total)));
     pon('Para ti', Math.max(0, quedaParaTi(e, mes)));
     return { lineas, ahorro: resta };
