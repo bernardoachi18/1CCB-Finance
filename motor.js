@@ -128,7 +128,15 @@
   // Cobros que se esperan y gastos futuros que aún no se han registrado.
   const abiertos = (e, k) => (e.config[k] || []).filter((x) => !x.baja && !vivos(e).some((m) => m.ref === x.id));
   // Dinero previsto en el banco, mes a mes. Los cobros atrasados no cuentan hasta que se les ponga otra fecha.
-  // Solo cuentan los gastos fijos marcados como obligatorios. No tienen día: se restan al empezar el mes, que es el caso más prudente.
+  // Solo cuentan los gastos fijos marcados como obligatorios. Si no tienen día de cobro se restan al empezar el mes, que es el caso más prudente.
+  const diaDe = (mes, dia) => mes + '-' + String(Math.min(dia, new Date(+mes.slice(0, 4), +mes.slice(5), 0).getDate())).padStart(2, '0');
+  // Desde cuatro días antes del cobro: gastos con día fijo, sin registrar este mes, que no caben en la cuenta en euros.
+  function avisos(e, hoy) {
+    const mes = hoy.slice(0, 7), k = saldos(e).cuentas.find((c) => c.pais === 'ES') || saldos(e).cuentas[0];
+    return pendientes(e, mes)
+      .filter((g) => g.clase === 'fijo' && g.dia && +hoy.slice(8) >= g.dia - 4 && k.saldo < g.importe)
+      .map((g) => ({ x: g, nombre: g.nombre, fecha: diaDe(mes, g.dia), falta: g.importe - Math.max(0, k.saldo), cuenta: k.nombre }));
+  }
   function futuro(e, hoy) {
     const c = e.config, s = saldos(e), mes = hoy.slice(0, 7), pais = (p) => (c.cuentas.find((k) => k.pais === p) || c.cuentas[0]).id;
     const entradas = [
@@ -146,15 +154,16 @@
     let saldo = suma(s.cuentas, (k) => k.eur), iva = s.iva, falta = null;
     const lista = [], mira = (nombre, m) => { if (saldo < 0 && !falta) falta = { mes: m, nombre, importe: -saldo }; };
     for (let m = mes; m <= fin; m = sigMes(m)) {
-      const inicial = saldo, fijos = pendientes(e, m).filter((x) => x.clase === 'fijo' && x.obligatorio);
+      const inicial = saldo, todos = pendientes(e, m).filter((x) => x.clase === 'fijo' && x.obligatorio), fijos = todos.filter((x) => !x.dia);
+      const conDia = todos.filter((x) => x.dia).map((x) => { const f = diaDe(m, x.dia); return { clase: 'fijo', x, fecha: f, nombre: x.nombre, nota: '', eur: -x.importe, iva: -(x.deduce || 0), tarde: f < hoy, dia: f < hoy ? hoy : f }; });
       saldo -= suma(fijos, (x) => x.importe); iva = Math.max(0, iva - suma(fijos, (x) => x.deduce || 0)); mira('', m);
-      const eventos = l.filter((x) => x.dia.slice(0, 7) === m);
-      eventos.forEach((x) => { saldo += x.eur; iva = x.x.reserva ? Math.max(0, iva + x.eur) : iva + x.iva; mira(x.nombre, m); });
+      const eventos = [...l.filter((x) => x.dia.slice(0, 7) === m), ...conDia].sort(orden);
+      eventos.forEach((x) => { saldo += x.eur; iva = Math.max(0, iva + (x.x.reserva ? x.eur : x.iva)); mira(x.nombre, m); });
       lista.push({ mes: m, inicial, fijos, eventos, saldo, iva });
     }
     return { atrasados, lista, falta };
   }
-  const api = { GRUPOS, suma, redondo, sigMes, distancia, leer, aEur, factura, vivos, saldos, pendientes, deudores, cuotasFuturas, resumen, meses, quedaParaTi, prevision, cierres, meta, reparto, abiertos, futuro };
+  const api = { GRUPOS, suma, redondo, sigMes, distancia, leer, aEur, factura, vivos, saldos, pendientes, deudores, cuotasFuturas, resumen, meses, quedaParaTi, prevision, cierres, meta, reparto, abiertos, avisos, futuro };
   if (typeof module !== 'undefined') module.exports = api;
   else raiz.Motor = api;
 })(this);

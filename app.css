@@ -98,13 +98,21 @@ button.bola{padding:0}
 .empuje p{font-size:16px}
 .empuje b{font-size:32px;letter-spacing:-.8px}
 .empuje button{background:#113e34;color:var(--lima);font-weight:600}
-#menu{position:fixed;left:50%;transform:translateX(-50%);bottom:max(18px,calc(env(safe-area-inset-bottom) - 6px));width:min(350px,calc(100% - 32px));height:68px;padding:4px;border-radius:34px;background:var(--vidrio);-webkit-backdrop-filter:blur(18px) saturate(1.6);backdrop-filter:blur(18px) saturate(1.6);border:1px solid var(--linea);box-shadow:0 6px 24px #0000002e;display:flex;z-index:5}
+.falta{display:flex;align-items:center;gap:14px;width:100%;text-align:left;padding:14px 16px;border-radius:18px;background:var(--papel);border:2px solid var(--rojo)}
+.falta>svg,.falta strong{color:var(--rojo)}
+.falta .t{display:flex;flex-direction:column;gap:2px;min-width:0}
+.falta strong{font-size:17px}
+.fila>h2{flex:1;min-width:0;margin:0}
+.pildora{background:var(--bosque);color:var(--lima);font-size:14px;font-weight:600;padding:0 16px;border-radius:22px;white-space:nowrap}
+#menu{position:fixed;left:50%;transform:translateX(-50%);bottom:max(18px,calc(env(safe-area-inset-bottom) - 6px));width:min(380px,calc(100% - 24px));height:68px;padding:4px;border-radius:34px;background:var(--vidrio);-webkit-backdrop-filter:blur(18px) saturate(1.6);backdrop-filter:blur(18px) saturate(1.6);border:1px solid var(--linea);box-shadow:0 6px 24px #0000002e;display:flex;z-index:5}
 #menu button{position:relative;flex:1 1 0;min-width:0;height:58px;border-radius:29px;padding:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:12px;line-height:14px}
 #menu button[aria-current=page]{color:var(--verde);font-weight:600}
-#capsula{position:absolute;top:4px;left:4px;width:calc((100% - 8px)/4);height:58px;border-radius:29px;background:var(--menta)}
+#capsula{position:absolute;top:4px;left:4px;width:calc((100% - 8px)/5);height:58px;border-radius:29px;background:var(--menta)}
 #menu[data-n="1"] #capsula{transform:translateX(100%)}
 #menu[data-n="2"] #capsula{transform:translateX(200%)}
 #menu[data-n="3"] #capsula{transform:translateX(300%)}
+#menu[data-n="4"] #capsula{transform:translateX(400%)}
+@media (max-width:359px){#menu button{font-size:11px}}
 #aviso{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(104px + env(safe-area-inset-bottom));background:var(--tinta);color:var(--fondo);padding:12px 18px;border-radius:18px;font-size:14px;width:max-content;max-width:calc(100% - 40px);z-index:6}
 #aviso:empty{display:none}
 @media (prefers-reduced-motion:no-preference){
