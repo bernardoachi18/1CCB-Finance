@@ -27,7 +27,7 @@
   const ico = (n, s = 22) => sv('svg', { width: s, height: s, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' }, sv('path', { d: D[n] || D.puntos }));
   const cuadro = (n) => { const s = el('span', 'ic'); s.append(ico(n)); return s; };
   function iconoGasto(n, grupo) {
-    const r = [[/alquiler|renta/i, 'llave'], [/electric|luz/i, 'rayo'], [/agua/i, 'gota'], [/^gas$/i, 'fuego'], [/internet|wifi/i, 'wifi'], [/tel[eé]fono|m[oó]vil/i, 'tel'], [/despacho|oficina/i, 'edificio'], [/gestor/i, 'calc'], [/aut[oó]nomo/i, 'carnet'], [/gpt|claude/i, 'chat'], [/spotify|m[uú]sica/i, 'nota']].find((x) => x[0].test(n));
+    const r = [[/alquiler|renta/i, 'llave'], [/electric|luz/i, 'rayo'], [/agua/i, 'gota'], [/^gas$/i, 'fuego'], [/internet|wifi/i, 'wifi'], [/tel[eé]fono|m[oó]vil/i, 'tel'], [/despacho|oficina/i, 'edificio'], [/gestor|asesor/i, 'calc'], [/aut[oó]nomo/i, 'carnet'], [/gpt|claude/i, 'chat'], [/spotify|m[uú]sica/i, 'nota']].find((x) => x[0].test(n));
     const g = M.GRUPOS.find((x) => x.id === grupo);
     return r ? r[1] : g ? g.icono : 'puntos';
   }
@@ -58,7 +58,7 @@
   function avisar(t, ms = 4200) { clearTimeout(reloj); $('aviso').textContent = t; reloj = setTimeout(() => ($('aviso').textContent = ''), ms); }
 
   // ---------- Datos: copia local, cola de envíos y hoja de Google ----------
-  const VERSION = 15; // La misma que en sw.js
+  const VERSION = 16; // La misma que en sw.js
   const K = DEMO ? 'demo-' : '1ccb-';
   const guarda = (k, v) => { try { localStorage.setItem(K + k, JSON.stringify(v)); return true; } catch { return false; } };
   const lee = (k) => { try { return JSON.parse(localStorage.getItem(K + k)); } catch { return null; } };
@@ -509,13 +509,21 @@
   // ---------- Goal ----------
   function goal() {
     pantalla(3, 'Goal'); const g = M.meta(E, hoy()), fin = nomMes(E.config.metaMes, false) + ' de ' + E.config.metaMes.slice(0, 4), h = el('div', 'heroe');
-    h.append(el('small', '', 'A tu ritmo, en ' + fin + ' tendrás'), el('span', 'cifra', dinero(g.final)), el('small', '', g.media ? `Ya tienes ${corto(g.total)} y ahorras de media ${corto(g.media)} al mes` : 'Se calculará con lo que pases a ahorro cada mes')); P.append(h);
+    h.append(el('small', '', 'En ' + fin + ' tendrías'), el('span', 'cifra', dinero(g.final)), el('small', '', `Ya tienes ${corto(g.total)} apartados. ` + (g.media < 0 ? `Te faltarían de media ${dinero(-g.media)} al mes` : `Te sobrarían de media ${dinero(g.media)} al mes`))); P.append(h);
     if (g.quedan > 0) {
       let x = g.extra; const c = el('div', 'empuje'), t = el('p'), b = el('b'), d = el('div', 'dos'); t.setAttribute('aria-live', 'polite');
       const pon = () => { t.textContent = `Si ahorras ${corto(x)} más este mes, y sigues así cada mes, en ${fin} podrás tener`; b.textContent = dinero(g.con(x)); };
       d.append(bot('', '− 50 €', () => { x = Math.max(5000, x - 5000); pon(); }), bot('', '+ 50 €', () => { x += 5000; pon(); })); pon(); c.append(t, b, d); P.append(c);
     }
-    P.append(bot('principal', 'Pasar dinero a ahorro', aAhorro), el('h2', '', 'Lo que has ahorrado')); const l = el('div', 'lista'), mx = Math.max(1, ...g.lista.map((m) => m.ahorrado));
+    P.append(bot('principal', 'Pasar dinero a ahorro', aAhorro), el('h2', '', 'Lo que te sobraría cada mes'));
+    const s = el('div', 'lista'); let suma = g.total + M.saldos(E).neto; s.append(fila('Hoy, sin contar el IVA', dinero(suma), 'aprox')); if (suma < 0) s.lastChild.lastChild.className = 'mal';
+    g.est.forEach((m, n) => {
+      suma += m.sobra; const id = 's-' + m.mes, o = abierto === id, k = bot('op', '', () => { abierto = o ? null : id; const y = scrollY; goal(); scrollTo(0, y); const z = P.querySelector('[data-g="' + id + '"]'); if (z) z.focus({ preventScroll: true }); }), t = el('span', 't', nomMes(m.mes));
+      t.append(el('small', 'suave', (n ? '' : 'Lo que queda · ') + 'Llevarías ' + dinero(suma))); k.dataset.g = id; k.setAttribute('aria-expanded', o); k.append(t, el('b', m.sobra < 0 ? 'mal' : 'bien', (m.sobra < 0 ? '' : '+') + dinero(m.sobra)), ico(o ? 'arriba' : 'abajo', 18)); s.append(k); if (!o) return;
+      const d = el('div', 'dentro'), menos = (q, v) => { if (v) d.append(fila(q, (v < 0 ? '+' : '-') + dinero(Math.abs(v)))); };
+      d.append(fila('Te pagan, sin el IVA', '+' + dinero(m.entra))); menos('Gastos fijos', m.fijos); menos('Comida, transporte y Para ti', m.vida); menos('Cuotas de IVA y otros pagos', m.otros); s.append(d);
+    });
+    P.append(s, el('p', 'suave', 'Es una estimación con tus ingresos fijos, los cobros con fecha y todos tus gastos. No incluye cobros atrasados ni trabajos que aún no agregas en Próximos.'), el('h2', '', 'Lo que has apartado')); const l = el('div', 'lista'), mx = Math.max(1, ...g.lista.map((m) => m.ahorrado));
     [...g.lista].reverse().forEach((m) => { const f = el('div', 'linea'), p = el('div', 'pista'), i = el('i'); i.style.width = (100 * m.ahorrado) / mx + '%'; p.append(i); f.append(fila(nomMes(m.mes) + (m.mes === hoy().slice(0, 7) ? ' · en curso' : ''), dinero(m.ahorrado)), p); l.append(f); });
     if (E.config.ahorroInicial) { const f = el('div', 'linea'); f.append(fila('Ahorrado antes de empezar', dinero(E.config.ahorroInicial))); l.append(f); }
     P.append(l, bot('segundo', 'Cambiar meta', cambiaMeta));

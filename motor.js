@@ -92,16 +92,14 @@
     meses(e, hoy).filter((m) => m < hoy.slice(0, 7) && !e.config.cierres[m]).map((mes) => ({ mes, sobra: quedaParaTi(e, mes) })).filter((x) => x.sobra > 0);
   function meta(e, hoy) {
     const c = e.config, mes = hoy.slice(0, 7), l = meses(e, hoy).map((m) => ({ mes: m, ahorrado: resumen(e, m).ahorrado }));
-    const cerrados = l.filter((x) => x.mes < mes), actual = l.find((x) => x.mes === mes) || { ahorrado: 0 };
     const total = c.ahorroInicial + suma(l, (x) => x.ahorrado);
-    const media = cerrados.length ? redondo(suma(cerrados, (x) => x.ahorrado), cerrados.length) : actual.ahorrado;
     const quedan = Math.max(0, distancia(mes, c.metaMes));
-    // Si ya hay media, se supone que este mes también llegará al menos a ella.
-    const base = total + Math.max(0, cerrados.length ? media - actual.ahorrado : 0);
-    const final = base + media * quedan, con = (x) => final + x * (quedan + 1);
+    // Lo ya apartado, más lo que hay hoy sin el IVA, más lo que sobraría cada mes.
+    const est = estimado(e, hoy), final = total + est[est.length - 1].neto, llenos = est.slice(1);
+    const media = llenos.length ? redondo(suma(llenos, (x) => x.sobra), llenos.length) : est[0].sobra, con = (x) => final + x * (quedan + 1);
     let extra = 5000;
     while (con(extra) <= c.meta * 1.03 && extra < 100000000) extra += 5000;
-    return { lista: l, total, media, final, quedan, con, extra };
+    return { lista: l, est, total, media, final, quedan, con, extra };
   }
   // Qué hacer con un ingreso: primero cubre huecos y lo que falta por pagar; el resto, a ahorro.
   function reparto(e, hoy, netoEur) {
@@ -140,7 +138,8 @@
       .filter((g) => g.clase === 'fijo' && g.dia && +hoy.slice(8) >= g.dia - 4 && k.saldo < g.importe)
       .map((g) => ({ x: g, nombre: g.nombre, fecha: diaDe(mes, g.dia), falta: g.importe - Math.max(0, k.saldo), cuenta: k.nombre }));
   }
-  function futuro(e, hoy) {
+  // op.todo cuenta también lo no obligatorio, la comida, el transporte y Para ti; op.hasta fija el último mes. Se usan para estimar el ahorro.
+  function futuro(e, hoy, op = {}) {
     const c = e.config, s = saldos(e), mes = hoy.slice(0, 7), pais = (p) => (c.cuentas.find((k) => k.pais === p) || c.cuentas[0]).id;
     const entradas = [
       ...abiertos(e, 'cobros').map((x) => { const z = factura(c, x.base, x.pais); return { clase: 'cobro', x, fecha: x.vence, nombre: x.nombre, nota: x.nota, eur: aEur(c, z.banco, pais(x.pais)), iva: z.iva }; }),
@@ -154,24 +153,39 @@
     ].map((x) => ({ ...x, tarde: x.fecha < hoy, dia: x.fecha < hoy ? hoy : x.fecha }));
     const orden = (a, b) => a.dia.localeCompare(b.dia) || b.eur - a.eur;
     const atrasados = [...entradas, ...repite(sigMes(mes, -1)), ...repite(mes)].filter((x) => x.fecha < hoy).map((x) => ({ ...x, tarde: true, dia: x.fecha })).sort(orden);
-    const l = [...entradas.filter((x) => x.fecha >= hoy).map((x) => ({ ...x, dia: x.fecha })), ...salidas].filter((x) => x.dia.slice(0, 7) <= sigMes(mes, 24)).sort(orden);
-    const fin = l.reduce((m, x) => (x.dia.slice(0, 7) > m ? x.dia.slice(0, 7) : m), sigMes(mes, (c.recurrentes || []).some((x) => !x.baja) ? 3 : 1));
+    const l = [...entradas.filter((x) => x.fecha >= hoy).map((x) => ({ ...x, dia: x.fecha })), ...salidas].filter((x) => x.dia.slice(0, 7) <= (op.hasta > sigMes(mes, 24) ? op.hasta : sigMes(mes, 24))).sort(orden);
+    const vida = (m) => {
+      if (!op.todo) return 0;
+      const r = resumen(e, m);
+      return suma(['super', 'transporte'], (g) => Math.max(0, prevision(e, hoy, g) - r.grupos.find((x) => x.id === g).total)) + Math.max(0, quedaParaTi(e, m));
+    };
+    const fin = op.hasta || l.reduce((m, x) => (x.dia.slice(0, 7) > m ? x.dia.slice(0, 7) : m), sigMes(mes, (c.recurrentes || []).some((x) => !x.baja) ? 3 : 1));
     let saldo = suma(s.cuentas, (k) => k.eur), iva = s.iva, falta = null;
     // Todo se paga desde la cuenta de España: lo que hay en otros bancos no sirve para saber si alcanza.
     const esp = s.cuentas.find((k) => k.id === pais('ES')); let caja = esp.eur;
     const lista = [], mira = (nombre, m) => { if (caja < 0 && !falta) falta = { mes: m, nombre, importe: -caja }; };
     for (let m = mes; m <= fin; m = sigMes(m)) {
-      const inicial = saldo, todos = pendientes(e, m).filter((x) => x.clase === 'fijo' && x.obligatorio), fijos = todos.filter((x) => !x.dia).map((x) => { saldo -= x.importe; caja -= x.importe; iva = Math.max(0, iva - (x.deduce || 0)); return { ...x, sinDinero: caja < 0 }; });
-      mira('', m);
+      const inicial = saldo, todos = pendientes(e, m).filter((x) => x.clase === 'fijo' && (x.obligatorio || op.todo)), fijos = todos.filter((x) => !x.dia).map((x) => { saldo -= x.importe; caja -= x.importe; iva = Math.max(0, iva - (x.deduce || 0)); return { ...x, sinDinero: caja < 0 }; });
+      const gasto = vida(m); saldo -= gasto; caja -= gasto; mira('', m);
       const conDia = todos.filter((x) => x.dia).map((x) => { const f = diaDe(m, x.dia); return { clase: 'fijo', x, fecha: f, nombre: x.nombre, nota: '', eur: -x.importe, iva: -(x.deduce || 0), tarde: f < hoy, dia: f < hoy ? hoy : f }; });
       const eventos = [...l.filter((x) => x.dia.slice(0, 7) === m), ...conDia, ...repite(m).filter((x) => x.fecha >= hoy)].sort(orden);
       // sinDinero: al llegar ese día, lo que queda en esa cuenta no alcanza para pagarlo.
       eventos.forEach((x) => { saldo += x.eur; if (x.eur < 0 || !x.x.pais || pais(x.x.pais) === esp.id) caja += x.eur; x.sinDinero = x.eur < 0 && caja < 0; iva = Math.max(0, iva + (x.x.reserva ? x.eur : x.iva)); mira(x.nombre, m); });
-      lista.push({ mes: m, inicial, fijos, eventos, saldo, iva, caja });
+      lista.push({ mes: m, inicial, fijos, eventos, saldo, iva, caja, vida: gasto });
     }
     return { atrasados, lista, falta, cuenta: esp.nombre };
   }
-  const api = { GRUPOS, suma, redondo, sigMes, distancia, leer, aEur, factura, vivos, saldos, pendientes, deudores, cuotasFuturas, resumen, meses, quedaParaTi, prevision, cierres, meta, reparto, abiertos, avisos, futuro };
+  // Lo que sobraría cada mes hasta el mes de la meta: lo que entra sin IVA menos todo lo que se gasta.
+  function estimado(e, hoy) {
+    const mes = hoy.slice(0, 7); let antes = saldos(e).neto;
+    return futuro(e, hoy, { todo: true, hasta: e.config.metaMes > mes ? e.config.metaMes : mes }).lista.map((m) => {
+      const neto = m.saldo - m.iva, sobra = neto - antes; antes = neto;
+      const entra = suma(m.eventos.filter((x) => x.eur > 0), (x) => x.eur - x.iva);
+      const fijos = suma(m.fijos, (x) => x.importe - (x.deduce || 0)) + suma(m.eventos.filter((x) => x.clase === 'fijo'), (x) => -x.eur + x.iva);
+      return { mes: m.mes, entra, fijos, vida: m.vida, otros: entra - fijos - m.vida - sobra, sobra, neto };
+    });
+  }
+  const api = { GRUPOS, suma, redondo, sigMes, distancia, leer, aEur, factura, vivos, saldos, pendientes, deudores, cuotasFuturas, resumen, meses, quedaParaTi, prevision, cierres, meta, reparto, abiertos, avisos, futuro, estimado };
   if (typeof module !== 'undefined') module.exports = api;
   else raiz.Motor = api;
 })(this);
