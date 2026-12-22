@@ -107,11 +107,27 @@
       } while (cola.length);
       aplicar();
       if (!ocupada) pintar();
+      cambioDelDia();
     } catch (e) {
       aplicar();
       if (!E) conectar('No pude leer tu hoja. Revisa el enlace y la conexión.');
       else if (cola.length) avisar('Sin conexión. Se guardará en tu hoja cuando vuelva.');
     } finally { enviando = false; }
+  }
+  // Cambio oficial del día. La consulta no envía ningún dato tuyo. Si falla, se mantiene el último.
+  async function leerCambio() {
+    const trae = async (u, leer) => { const c = new AbortController(), t = setTimeout(() => c.abort(), 12000); try { const r = await fetch(u, { credentials: 'omit', signal: c.signal }); if (!r.ok) throw Error(); const x = leer(await r.text()); if (!(x.v > 0.5 && x.v < 1.6) || !/^20\d\d-\d\d-\d\d$/.test(x.f)) throw Error(); return x; } finally { clearTimeout(t); } };
+    try { return await trae('https://api.frankfurter.dev/v1/latest?base=USD&symbols=EUR', (t) => { const j = JSON.parse(t); return { v: j.rates.EUR, f: j.date }; }); }
+    catch { return trae('https://data-api.ecb.europa.eu/service/data/EXR/D.USD.EUR.SP00.A?lastNObservations=1&format=csvdata&detail=dataonly', (t) => { const c = t.trim().split(/\r?\n/).pop().split(','); return { v: 1 / Number(c[c.length - 1]), f: c[c.length - 2] }; }); }
+  }
+  let mirando = false;
+  async function cambioDelDia() {
+    if (mirando || !E || E.config.cambioAuto === false || lee('cambioDia') === hoy()) return;
+    mirando = true;
+    try {
+      const x = await leerCambio(), n = Math.round(x.v * 10000); guarda('cambioDia', hoy());
+      if (E.config.cambioAuto !== false && (E.config.cambio !== n || E.config.cambioFecha !== x.f)) { cambiar((k) => { k.cambio = n; k.cambioFecha = x.f; }); const t = P.querySelector('h1'); if (!ocupada) pintar(); else if (t && t.textContent === 'Ajustes') { const y = scrollY; ajustes(); scrollTo(0, y); } }
+    } catch { /* Se intentará al volver a abrir la app. */ } finally { mirando = false; }
   }
   const cambiar = (fn) => { const c = JSON.parse(JSON.stringify(E.config)); fn(c); anotar({ accion: 'config', config: c }); };
   function mover(m) {
@@ -388,13 +404,22 @@
     pantalla(0, 'Ajustes', aInicio, true); const c = E.config, l = (t, xs, mas, fn) => { P.append(el('h2', '', t)); const d = el('div', 'lista'); xs.forEach((x) => d.append(x)); P.append(d); if (mas) P.append(bot('segundo', mas, fn)); };
     const it = (n, v, i, fn) => { const b = op(n, i, fn); b.append(el('b', '', v), ico('der', 18)); return b; };
     l('Presupuesto', [it('Para ti, al mes', dinero(c.paraTi), 'feliz', () => unNumero('Para ti, al mes', 'Cantidad (€)', c.paraTi, (k, v) => { k.paraTi = v; })), it('Euros por 1 US$', String(c.cambio / 10000).replace('.', ','), 'repetir', cambioUsd)]);
+    if (c.cambioAuto !== false && c.cambioFecha) P.append(el('p', 'suave', 'Cambio del dólar del ' + fecha(c.cambioFecha) + ', Banco Central Europeo. Se actualiza solo.'));
     l('Cuentas', M.saldos(E).cuentas.map((k) => it(k.nombre, dinero(k.saldo, k.moneda), 'edificio', () => saldo(k))));
     l('Gastos fijos', c.gastos.filter((g) => !g.baja).map((g) => it(g.nombre, dinero(g.importe), iconoGasto(g.nombre, g.grupo), () => gasto(g))), 'Agregar gasto fijo', () => gasto(null));
     l('Clientes', c.clientes.map((k) => it(k.nombre, dinero(k.base, k.pais === 'EC' ? 'USD' : 'EUR'), k.icono, () => cliente(k))));
     if (!DEMO) P.append(bot('segundo', 'Cambiar el enlace de Apps Script', () => conectar()));
   }
   function unNumero(t, et, v, fn) { pantalla(0, t, ajustes, true); const c = campo(et, editar(v), '00,00 €', 'num'), e = fallo(c); P.append(c.l, e, bot('principal', 'Guardar', () => { const i = M.leer(c.i.value); if (!i) { e.textContent = 'Escribe una cantidad.'; return; } cambiar((k) => fn(k, i)); ajustes(); avisar('Guardado'); })); }
-  function cambioUsd() { pantalla(0, 'Cambio del dólar', ajustes, true); const c = campo('Euros por 1 US$', String(E.config.cambio / 10000).replace('.', ','), '0,85', 'num'), e = fallo(c); P.append(c.l, e, bot('principal', 'Guardar', () => { const n = Math.round(Number(c.i.value.trim().replace(',', '.')) * 10000); if (!(n >= 1000 && n <= 50000)) { e.textContent = 'Escribe un cambio válido, por ejemplo 0,85.'; return; } cambiar((k) => { k.cambio = n; }); ajustes(); avisar('Guardado'); })); }
+  function cambioUsd() {
+    pantalla(0, 'Cambio del dólar', ajustes, true); const auto = E.config.cambioAuto !== false, a = marca('Actualizar solo cada día', auto), c = campo('Euros por 1 US$', String(E.config.cambio / 10000).replace('.', ','), '0,85', 'num'), e = fallo(c);
+    const ver = () => { c.i.disabled = a.i.checked; }; a.i.onchange = ver; ver();
+    P.append(a.l, c.l, el('p', 'suave', 'Usa el cambio del Banco Central Europeo. Tu banco puede aplicar otro distinto. Lo ya registrado no cambia.'), e, bot('principal', 'Guardar', () => {
+      if (a.i.checked) { cambiar((k) => { k.cambioAuto = true; }); guarda('cambioDia', ''); ajustes(); avisar('El cambio se actualizará solo'); cambioDelDia(); return; }
+      const n = Math.round(Number(c.i.value.trim().replace(',', '.')) * 10000); if (!(n >= 1000 && n <= 50000)) { e.textContent = 'Escribe un cambio válido, por ejemplo 0,85.'; return; }
+      cambiar((k) => { k.cambio = n; k.cambioAuto = false; k.cambioFecha = ''; }); ajustes(); avisar('Guardado');
+    }));
+  }
   function saldo(k) {
     pantalla(0, k.nombre, ajustes, true); const c = campo('Saldo real en el banco' + (k.moneda === 'USD' ? ' (US$)' : ' (€)'), editar(k.saldo), '00,00', 'num'), e = fallo(c);
     P.append(c.l, el('p', 'suave', 'Úsalo solo si no coincide con tu banco. No cuenta como ingreso ni como gasto.'), e, bot('principal', 'Guardar', () => { const s = c.i.value.trim(), i = M.leer(s); if (!i && !/^0+([.,]0{1,2})?$/.test(s)) { e.textContent = 'Escribe el saldo, por ejemplo 1200,50.'; return; } const d = i - k.saldo; if (d) mover({ tipo: 'ajuste', concepto: 'Corrección de saldo', cuenta: k.id, importe: d }); ajustes(); avisar('Saldo corregido'); }));
