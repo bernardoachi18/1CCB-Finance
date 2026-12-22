@@ -1,5 +1,5 @@
 // Guarda la interfaz para abrir sin conexión. Nunca guarda respuestas con datos.
-const V = 'finanzas-14';
+const V = 'finanzas-15';
 const F = ['./', 'index.html', 'app.css', 'motor.js', 'app.js', 'manifest.json', 'icono.png', 'icono-180.png'];
 self.addEventListener('install', (e) => e.waitUntil(caches.open(V).then((c) => c.addAll(F.map((x) => new Request(x, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', (e) =>

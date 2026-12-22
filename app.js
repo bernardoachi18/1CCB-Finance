@@ -58,7 +58,7 @@
   function avisar(t, ms = 4200) { clearTimeout(reloj); $('aviso').textContent = t; reloj = setTimeout(() => ($('aviso').textContent = ''), ms); }
 
   // ---------- Datos: copia local, cola de envíos y hoja de Google ----------
-  const VERSION = 14; // La misma que en sw.js
+  const VERSION = 15; // La misma que en sw.js
   const K = DEMO ? 'demo-' : '1ccb-';
   const guarda = (k, v) => { try { localStorage.setItem(K + k, JSON.stringify(v)); return true; } catch { return false; } };
   const lee = (k) => { try { return JSON.parse(localStorage.getItem(K + k)); } catch { return null; } };
@@ -450,13 +450,23 @@
     if (x.clase === 'cuota') return pago3(M.GRUPOS.find((g) => g.id === 'iva'), x.x, () => ir(proximos));
     pantalla(2, x.nombre, () => ir(proximos), true); const y = x.x, c = caja(''), rec = x.clase === 'recurrente';
     if (x.clase === 'cobro' || rec) {
-      const q = cuenta(y.pais), z = M.factura(E.config, y.base, y.pais); c.append(rec ? fila('Te pagan', (y.de && y.de < y.dia ? 'Del ' + y.de + ' al ' : 'El ') + y.dia + ' de cada mes') : fila('Te pagan el', fecha(y.vence))); if (rec) c.append(fila('Este pago', nomMes(x.mes))); if (y.nota) c.append(fila('Trabajo', y.nota)); if (y.trabajo) c.append(fila('Hecho el', fecha(y.trabajo)));
+      const q = cuenta(y.pais), b = rec ? x.base : y.base, z = M.factura(E.config, b, y.pais); c.append(rec ? fila('Te pagan', (y.de && y.de < y.dia ? 'Del ' + y.de + ' al ' : 'El ') + y.dia + ' de cada mes') : fila('Te pagan el', fecha(y.vence))); if (rec) c.append(fila('Este pago', nomMes(x.mes))); if (y.nota) c.append(fila('Trabajo', y.nota)); if (y.trabajo) c.append(fila('Hecho el', fecha(y.trabajo)));
       c.append(fila('Neto', dinero(z.neto, q.moneda))); if (z.iva) c.append(fila('IVA retenido', dinero(z.iva, q.moneda))); c.append(fila('Llega a ' + q.nombre, dinero(z.banco, q.moneda)));
-      P.append(c, bot('principal', 'Ya me pagaron', () => ingreso2({ nombre: y.nombre, pais: y.pais, base: y.base }, rec ? { id: y.id + ':' + x.mes } : y)), bot('segundo', 'Editar', () => cobro2(null, y)));
+      P.append(c, bot('principal', 'Ya me pagaron', () => ingreso2({ nombre: y.nombre, pais: y.pais, base: b }, rec ? { id: y.id + ':' + x.mes } : y)), ...(rec ? [bot('segundo', 'Cambiar solo ' + nomMes(x.mes, false), () => soloMes(x))] : []), bot('segundo', rec ? 'Editar todos los meses' : 'Editar', () => cobro2(null, y)));
     } else {
       c.append(fila('Fecha', fecha(y.vence)), fila('Cantidad', dinero(y.importe))); if (y.nota) c.append(fila('Nota', y.nota));
       P.append(c, bot('principal', 'Ya lo pagué', () => pago3(M.GRUPOS.find((g) => g.id === 'personal'), y, () => ir(proximos))), bot('segundo', 'Editar', () => plan2(y)));
     }
+  }
+  // Cambia un ingreso fijo en un solo mes. Los demás siguen con la cantidad habitual.
+  function soloMes(x) {
+    const y = x.x, u = cuenta(y.pais), nm = nomMes(x.mes, false); pantalla(2, y.nombre, () => abre(x), true);
+    const c = campo((y.pais === 'EC' ? 'Cantidad' : 'Base imponible') + ' de ' + nm + (y.pais === 'EC' ? ' (US$)' : ' (€)'), editar(x.base), '00,00', 'num'), r = caja(''), e = fallo(c);
+    const calc = () => { const z = M.factura(E.config, M.leer(c.i.value), y.pais); r.replaceChildren(fila('Neto', dinero(z.neto, u.moneda))); if (y.pais !== 'EC') r.append(fila('IVA retenido', dinero(z.iva))); r.append(fila('Llega a ' + u.nombre, dinero(z.banco, u.moneda))); };
+    const pone = (b) => { const t = { ...(y.meses || {}) }; if (b && b !== y.base) t[x.mes] = b; else delete t[x.mes]; guardaEn('recurrentes', y, { meses: t }); };
+    c.i.addEventListener('input', calc); calc();
+    P.append(c.l, r, el('p', 'suave', 'Solo cambia ' + nm + '. Los demás meses siguen igual, con ' + dinero(y.base, u.moneda) + '.'), e, bot('principal', 'Guardar', () => { const b = M.leer(c.i.value); if (!b) { e.textContent = 'Escribe la cantidad.'; return; } pone(b); }));
+    if (x.propia) P.append(bot('segundo', 'Volver a la cantidad de siempre', () => pone(0)));
   }
   function futura(v, e) {
     if (/^20\d\d-\d\d-\d\d$/.test(v) && v >= hoy() && v.slice(0, 7) <= M.sigMes(hoy().slice(0, 7), 24)) return true;

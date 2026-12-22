@@ -147,7 +147,7 @@
       ...deudores(e).filter((x) => x.vence).map((x) => ({ clase: 'deben', x, fecha: x.vence, nombre: x.nombre, nota: x.nota || 'Te devuelve', eur: x.queda, iva: 0 })),
     ];
     // Se cuenta con el último día en que suele llegar, que es el caso más prudente.
-    const repite = (m) => fijosDe(e, m).map((x) => { const f = diaDe(m, x.dia); return { clase: 'recurrente', x, mes: m, fecha: f, dia: f, nombre: x.nombre, nota: 'Todos los meses', eur: aEur(c, factura(c, x.base, x.pais).banco, pais(x.pais)), iva: factura(c, x.base, x.pais).iva }; });
+    const repite = (m) => fijosDe(e, m).map((x) => { const f = diaDe(m, x.dia), propia = (x.meses || {})[m], base = propia || x.base, z = factura(c, base, x.pais); return { clase: 'recurrente', x, base, propia: !!propia, mes: m, fecha: f, dia: f, nombre: x.nombre, nota: propia ? 'Cantidad solo de este mes' : 'Todos los meses', eur: aEur(c, z.banco, pais(x.pais)), iva: z.iva }; });
     const salidas = [
       ...abiertos(e, 'cuotas').map((x) => ({ clase: 'cuota', x, fecha: x.vence, nombre: x.nombre, nota: 'IVA', eur: -x.importe, iva: 0 })),
       ...abiertos(e, 'planes').map((x) => ({ clase: 'plan', x, fecha: x.vence, nombre: x.nombre, nota: x.nota, eur: -x.importe, iva: 0 })),
