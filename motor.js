@@ -125,7 +125,38 @@
     pon('Para ti', Math.max(0, quedaParaTi(e, mes)));
     return { lineas, ahorro: resta };
   }
-  const api = { GRUPOS, suma, redondo, sigMes, distancia, leer, aEur, factura, vivos, saldos, pendientes, deudores, cuotasFuturas, resumen, meses, quedaParaTi, prevision, cierres, meta, reparto };
+  // Cobros que se esperan y gastos futuros que aún no se han registrado.
+  const abiertos = (e, k) => (e.config[k] || []).filter((x) => !x.baja && !vivos(e).some((m) => m.ref === x.id));
+  // Dinero previsto en el banco, mes a mes. Los cobros atrasados no cuentan hasta que se les ponga otra fecha.
+  // Los gastos del mes no tienen día: se restan al empezar el mes, que es el caso más prudente.
+  function futuro(e, hoy) {
+    const c = e.config, s = saldos(e), mes = hoy.slice(0, 7), pais = (p) => (c.cuentas.find((k) => k.pais === p) || c.cuentas[0]).id;
+    const entradas = [
+      ...abiertos(e, 'cobros').map((x) => { const z = factura(c, x.base, x.pais); return { clase: 'cobro', x, fecha: x.vence, nombre: x.nombre, nota: x.nota, eur: aEur(c, z.banco, pais(x.pais)), iva: z.iva }; }),
+      ...deudores(e).filter((x) => x.vence).map((x) => ({ clase: 'deben', x, fecha: x.vence, nombre: x.nombre, nota: x.nota || 'Te devuelve', eur: x.queda, iva: 0 })),
+    ];
+    const salidas = [
+      ...abiertos(e, 'cuotas').map((x) => ({ clase: 'cuota', x, fecha: x.vence, nombre: x.nombre, nota: 'IVA', eur: -x.importe, iva: 0 })),
+      ...abiertos(e, 'planes').map((x) => ({ clase: 'plan', x, fecha: x.vence, nombre: x.nombre, nota: x.nota, eur: -x.importe, iva: 0 })),
+    ].map((x) => ({ ...x, tarde: x.fecha < hoy, dia: x.fecha < hoy ? hoy : x.fecha }));
+    const orden = (a, b) => a.dia.localeCompare(b.dia) || b.eur - a.eur;
+    const atrasados = entradas.filter((x) => x.fecha < hoy).map((x) => ({ ...x, tarde: true, dia: x.fecha })).sort(orden);
+    const l = [...entradas.filter((x) => x.fecha >= hoy).map((x) => ({ ...x, dia: x.fecha })), ...salidas].filter((x) => x.dia.slice(0, 7) <= sigMes(mes, 24)).sort(orden);
+    const fin = l.reduce((m, x) => (x.dia.slice(0, 7) > m ? x.dia.slice(0, 7) : m), sigMes(mes));
+    let saldo = suma(s.cuentas, (k) => k.eur), iva = s.iva, falta = null;
+    const lista = [], mira = (nombre, m) => { if (saldo < 0 && !falta) falta = { mes: m, nombre, importe: -saldo }; };
+    for (let m = mes; m <= fin; m = sigMes(m)) {
+      const fijos = pendientes(e, m).filter((x) => x.clase === 'fijo'), r = resumen(e, m);
+      const dia = suma(['super', 'transporte'], (g) => Math.max(0, prevision(e, hoy, g) - r.grupos.find((x) => x.id === g).total)) + Math.max(0, quedaParaTi(e, m));
+      const gastos = { fijos: suma(fijos, (x) => x.importe), dia };
+      saldo -= gastos.fijos + dia; iva = Math.max(0, iva - suma(fijos, (x) => x.deduce || 0)); mira('', m);
+      const eventos = l.filter((x) => x.dia.slice(0, 7) === m);
+      eventos.forEach((x) => { saldo += x.eur; iva = x.x.reserva ? Math.max(0, iva + x.eur) : iva + x.iva; mira(x.nombre, m); });
+      lista.push({ mes: m, eventos, gastos, saldo, iva });
+    }
+    return { atrasados, lista, falta };
+  }
+  const api = { GRUPOS, suma, redondo, sigMes, distancia, leer, aEur, factura, vivos, saldos, pendientes, deudores, cuotasFuturas, resumen, meses, quedaParaTi, prevision, cierres, meta, reparto, abiertos, futuro };
   if (typeof module !== 'undefined') module.exports = api;
   else raiz.Motor = api;
 })(this);
