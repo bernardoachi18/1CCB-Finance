@@ -57,7 +57,7 @@
   // ---------- Gastos compartidos ----------
   // Un pago compartido guarda en config.comp.pagos: total (tot), lo que toca a cada persona (p), lo cobrado sin tocar el saldo (x) y fecha esperada (v).
   // En los movimientos, la parte propia es un gasto normal y la de los demás va en el grupo «adelanto», que no cuenta como gasto.
-  const comp = (e) => ({ personas: [], tipos: [], pagos: [], ...(e.config.comp || {}) });
+  const comp = (e) => ({ personas: [], tipos: [], pagos: [], creditos: [], ...(e.config.comp || {}) });
   const esComp = (m) => m.grupo === 'adelanto' || String(m.ref || '').startsWith('c:');
   // Partes iguales. Los céntimos que sobran los pones tú; si no estuviste, van a los primeros.
   function reparte(tot, ids, yo) {
@@ -70,15 +70,30 @@
   const cobradoComp = (e, r, i) => ((r.x || {})[i] || 0) + suma(vivos(e).filter((m) => m.ref === 'c:' + r.id + ':' + i), (m) => m.eur);
   function deudasComp(e) {
     const c = comp(e), l = [];
-    [...c.pagos].sort((a, b) => a.f.localeCompare(b.f)).forEach((r) => c.personas.forEach((q) => {
+    // Los marcados con «e» están a la espera: la renta que aún no has pagado tú. Todavía no es una deuda.
+    c.pagos.filter((r) => !r.e).sort((a, b) => a.f.localeCompare(b.f)).forEach((r) => c.personas.forEach((q) => {
       const importe = r.p[q.id] || 0, queda = importe - cobradoComp(e, r, q.id);
       if (queda > 0) l.push({ id: 'c:' + r.id + ':' + q.id, nombre: q.nombre, nota: r.n, importe, queda, vence: (r.v || {})[q.id] || '', comp: true, r, persona: q.id });
     }));
     return l;
   }
+  // Lo que tú le debes a cada persona se resta de lo suyo, empezando por lo más antiguo.
+  const creditos = (e, i) => comp(e).creditos.filter((x) => x.q === i);
+  function netas(e) {
+    const bolsa = {}; comp(e).personas.forEach((q) => { bolsa[q.id] = suma(creditos(e, q.id), (x) => x.i); });
+    return deudasComp(e).map((x) => { const n = Math.min(bolsa[x.persona], x.queda); bolsa[x.persona] -= n; return { ...x, queda: x.queda - n }; }).filter((x) => x.queda > 0);
+  }
+  // La cuenta compartida de un tipo en un mes: la ya pagada o la que está a la espera.
+  const delMesComp = (e, t, mes) => comp(e).pagos.find((r) => r.t === t.id && (r.d || r.f).slice(0, 7) === mes);
+  // Un gasto fijo que se paga entero y luego se reparte: total, tu parte y lo que falta por recibir ese mes.
+  function entero(e, g, mes) {
+    const t = g.dia && comp(e).tipos.find((x) => x.gasto === g.id && x.partes); if (!t) return null;
+    const r = delMesComp(e, t, mes), p = r ? r.p : t.partes, total = r ? r.tot : t.total;
+    return { t, total, mia: total - suma(Object.values(p), (x) => x), falta: suma(Object.keys(p), (i) => Math.max(0, p[i] - (r ? cobradoComp(e, r, i) : 0))) };
+  }
   // Dinero que otras personas devuelven. No es un ingreso profesional: no lleva IVA ni IRPF.
   const deudores = (e) =>
-    [...(e.config.deben || []).map((d) => ({ ...d, queda: d.importe - suma(vivos(e).filter((m) => m.ref === d.id), (m) => m.eur) })).filter((d) => !d.baja && d.queda > 0), ...deudasComp(e)];
+    [...(e.config.deben || []).map((d) => ({ ...d, queda: d.importe - suma(vivos(e).filter((m) => m.ref === d.id), (m) => m.eur) })).filter((d) => !d.baja && d.queda > 0), ...netas(e)];
   const cuotasFuturas = (e, mes) =>
     e.config.cuotas
       .filter((q) => q.vence.slice(0, 7) > mes && !vivos(e).some((m) => m.ref === q.id))
@@ -163,6 +178,7 @@
   function avisos(e, hoy) {
     const mes = hoy.slice(0, 7), k = saldos(e).cuentas.find((c) => c.pais === 'ES') || saldos(e).cuentas[0];
     return pendientes(e, mes)
+      .map((g) => { const x = g.clase === 'fijo' && entero(e, g, mes); return x ? { ...g, importe: x.total } : g; })
       .filter((g) => g.clase === 'fijo' && g.dia && +hoy.slice(8) >= g.dia - 4 && k.saldo < g.importe)
       .map((g) => ({ x: g, nombre: g.nombre, fecha: diaDe(mes, g.dia), falta: g.importe - Math.max(0, k.saldo), cuenta: k.nombre }));
   }
@@ -171,8 +187,8 @@
     const c = e.config, s = saldos(e), mes = hoy.slice(0, 7), pais = (p) => (c.cuentas.find((k) => k.pais === p) || c.cuentas[0]).id;
     const entradas = [
       ...abiertos(e, 'cobros').map((x) => { const z = factura(c, x.base, x.pais); return { clase: 'cobro', x, fecha: x.vence, nombre: x.nombre, nota: x.nota, eur: aEur(c, z.banco, pais(x.pais)), iva: z.iva }; }),
-      // Para estimar el ahorro, lo adelantado a otros se supone devuelto antes de acabar el mes.
-      ...deudores(e).map((x) => (op.todo && x.comp && !(x.vence > diaDe(mes, 31)) ? { ...x, vence: diaDe(mes, 31) } : x)).filter((x) => x.vence).map((x) => ({ clase: 'deben', x, fecha: x.vence, nombre: x.nombre, nota: x.nota || 'Te devuelve', eur: x.queda, iva: 0 })),
+      // Lo adelantado a otros sin fecha se supone devuelto al acabar el mes.
+      ...deudores(e).map((x) => (x.comp && (!x.vence || (op.todo && x.vence < diaDe(mes, 31))) ? { ...x, vence: diaDe(mes, 31) } : x)).filter((x) => x.vence).map((x) => ({ clase: 'deben', x, fecha: x.vence, nombre: x.nombre, nota: x.nota || 'Te devuelve', eur: x.queda, iva: 0 })),
     ];
     // Se cuenta con el último día en que suele llegar, que es el caso más prudente.
     const repite = (m) => fijosDe(e, m).map((x) => { const f = diaDe(m, x.dia), propia = (x.meses || {})[m], base = propia || x.base, z = factura(c, base, x.pais); return { clase: 'recurrente', x, base, propia: !!propia, mes: m, fecha: f, dia: f, nombre: x.nombre, nota: propia ? 'Cantidad solo de este mes' : 'Todos los meses', eur: aEur(c, z.banco, pais(x.pais)), iva: z.iva }; });
@@ -196,8 +212,14 @@
     for (let m = mes; m <= fin; m = sigMes(m)) {
       const inicial = saldo, todos = pendientes(e, m).filter((x) => x.clase === 'fijo' && (x.obligatorio || op.todo)), fijos = todos.filter((x) => !x.dia).map((x) => { saldo -= x.importe; caja -= x.importe; iva = Math.max(0, iva - (x.deduce || 0)); return { ...x, sinDinero: caja < 0 }; });
       const gasto = vida(m); saldo -= gasto; caja -= gasto; mira('', m);
-      const conDia = todos.filter((x) => x.dia).map((x) => { const f = diaDe(m, x.dia); return { clase: 'fijo', x, fecha: f, nombre: x.nombre, nota: '', eur: -x.importe, iva: -(x.deduce || 0), tarde: f < hoy, dia: f < hoy ? hoy : f }; });
-      const eventos = [...l.filter((x) => x.dia.slice(0, 7) === m), ...conDia, ...repite(m).filter((x) => x.fecha >= hoy)].sort(orden);
+      // La renta y el despacho salen enteros de la cuenta; la parte de los demás se espera para fin de mes.
+      const partes = [], conDia = todos.filter((x) => x.dia).map((x) => {
+        const f = diaDe(m, x.dia), n = entero(e, x, m), base = { clase: 'fijo', x, fecha: f, nombre: x.nombre, nota: '', iva: -(x.deduce || 0), tarde: f < hoy, dia: f < hoy ? hoy : f };
+        if (!n) return { ...base, eur: -x.importe };
+        if (n.falta) partes.push({ clase: 'partes', x: {}, fecha: diaDe(m, 31), dia: diaDe(m, 31), nombre: 'Te pasan su parte', nota: n.t.nombre, eur: n.falta, iva: 0 });
+        return { ...base, eur: -n.total, mia: n.mia };
+      });
+      const eventos = [...l.filter((x) => x.dia.slice(0, 7) === m), ...conDia, ...partes, ...repite(m).filter((x) => x.fecha >= hoy)].sort(orden);
       // sinDinero: al llegar ese día, lo que queda en esa cuenta no alcanza para pagarlo.
       eventos.forEach((x) => { saldo += x.eur; if (x.eur < 0 || !x.x.pais || pais(x.x.pais) === esp.id) caja += x.eur; x.sinDinero = x.eur < 0 && caja < 0; iva = Math.max(0, iva + (x.x.reserva ? x.eur : x.iva)); mira(x.nombre, m); });
       lista.push({ mes: m, inicial, fijos, eventos, saldo, iva, caja, vida: gasto });
@@ -209,12 +231,12 @@
     const mes = hoy.slice(0, 7); let antes = saldos(e).neto;
     return futuro(e, hoy, { todo: true, hasta: e.config.metaMes > mes ? e.config.metaMes : mes }).lista.map((m) => {
       const neto = m.saldo - m.iva, sobra = neto - antes; antes = neto;
-      const entra = suma(m.eventos.filter((x) => x.eur > 0), (x) => x.eur - x.iva);
-      const fijos = suma(m.fijos, (x) => x.importe - (x.deduce || 0)) + suma(m.eventos.filter((x) => x.clase === 'fijo'), (x) => -x.eur + x.iva);
+      const entra = suma(m.eventos.filter((x) => x.eur > 0 && x.clase !== 'partes'), (x) => x.eur - x.iva);
+      const fijos = suma(m.fijos, (x) => x.importe - (x.deduce || 0)) + suma(m.eventos.filter((x) => x.clase === 'fijo'), (x) => (x.mia == null ? -x.eur : x.mia) + x.iva);
       return { mes: m.mes, entra, fijos, vida: m.vida, otros: entra - fijos - m.vida - sobra, sobra, neto };
     });
   }
-  const api = { GRUPOS, suma, redondo, sigMes, distancia, leer, aEur, factura, vivos, saldos, pendientes, deudores, cuotasFuturas, resumen, meses, quedaParaTi, prevision, cierres, meta, reparto, abiertos, avisos, futuro, estimado, capacidad, comp, esComp, reparte, propia, cobradoComp, deudasComp };
+  const api = { GRUPOS, suma, redondo, sigMes, distancia, leer, aEur, factura, vivos, saldos, pendientes, deudores, cuotasFuturas, resumen, meses, quedaParaTi, prevision, cierres, meta, reparto, abiertos, avisos, futuro, estimado, capacidad, comp, esComp, reparte, propia, cobradoComp, deudasComp, creditos, delMesComp };
   if (typeof module !== 'undefined') module.exports = api;
   else raiz.Motor = api;
 })(this);

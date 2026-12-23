@@ -56,6 +56,13 @@ button.bola{padding:0}
 .chicos{border-top:1px solid var(--linea);padding-top:18px;row-gap:16px}
 .chicos .aro{max-width:104px}
 .chicos .aro strong{font-size:min(17px,calc(145cqw/var(--n)))}
+button.bola{border-radius:18px}
+.rentas{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:4px 0}
+.rentas .aro{max-width:104px;align-content:center;gap:2px}
+.rentas .aro strong{font-size:min(16px,calc(145cqw/var(--n)))}
+.rentas .nom{font-size:14px}
+.raya .aro{background:none;border:2px dashed var(--suave)}
+.gris{background:var(--fondo)}
 .chicos .nom{font-size:14px;font-weight:500}
 .iva .aro{background:var(--menta);color:var(--verde)}
 .cita{display:flex;align-items:center;gap:12px;width:100%;min-height:68px;padding:8px 0;text-align:left;border-radius:0}
