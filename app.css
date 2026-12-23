@@ -57,7 +57,10 @@ button.bola{padding:0}
 .chicos .aro{max-width:104px}
 .chicos .aro strong{font-size:min(17px,calc(145cqw/var(--n)))}
 button.bola{border-radius:18px}
-.rentas{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:4px 0}
+.rentas{display:flex;justify-content:center;gap:8px;padding:4px 0}
+.rentas>.bola{width:calc((100% - 16px)/3)}
+.pago .dos.uno{grid-template-columns:1fr}
+h2.mes{font-size:22px;letter-spacing:-.4px;margin-top:12px}
 .rentas .aro{max-width:104px;align-content:center;gap:2px}
 .rentas .aro strong{font-size:min(16px,calc(145cqw/var(--n)))}
 .rentas .nom{font-size:14px}
