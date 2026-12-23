@@ -14,7 +14,7 @@
     bus: 'M5 5h14v12H5zM5 11h14M8 17v3M16 17v3M8.5 14h.01M15.5 14h.01', recibo: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6',
     pesa: 'M7 7v10M17 7v10M4 9.5v5M20 9.5v5M7 12h10', repetir: 'M5 11a7 7 0 0 1 12-4l2 2M19 4v5h-5M19 13a7 7 0 0 1-12 4l-2-2M5 20v-5h5',
     feliz: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M8.5 10h.01M15.5 10h.01M8 14q4 4 8 0', bolos: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M11 8h.01M14.5 9h.01M12 12h.01',
-    persona: 'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8M5 20q1-6 7-6t7 6', puntos: 'M6 12h.01M12 12h.01M18 12h.01',
+    grupo: 'M9 5a3.500 3.500 0 1 0 0 7 3.500 3.500 0 0 0 0-7M3 20q.5-6 6-6t6 6M16 5.500a3 3 0 0 1 0 6M17 14.500q3.500.8 4 5.500', enviar: 'M12 15V4M8 8l4-4 4 4M5 13v7h14v-7', persona: 'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8M5 20q1-6 7-6t7 6', puntos: 'M6 12h.01M12 12h.01M18 12h.01',
     llave: 'M8 11a4 4 0 1 0 0 8 4 4 0 0 0 0-8M11 12l8-8M16 7l3 3', rayo: 'M13 3 5 14h6l-1 7 8-11h-6z', gota: 'M12 3q7 8 7 12a7 7 0 0 1-14 0q0-4 7-12z',
     fuego: 'M12 3q6 5 6 11a6 6 0 0 1-12 0q0-3 2-5 1 3 3 3 2-4 1-9z', wifi: 'M4 10q8-7 16 0M7 13.5q5-4 10 0M10 17q2-1.500 4 0', tel: 'M8 3h8v18H8zM11 18h2',
     edificio: 'M5 21V4h9v17M14 9h5v12M3 21h18M8 8h3M8 12h3M8 16h3', calc: 'M6 3h12v18H6zM9 7h6M9 12h.01M12 12h.01M15 12h.01M9 16h.01M12 16h.01M15 16h.01',
@@ -58,7 +58,7 @@
   function avisar(t, ms = 4200) { clearTimeout(reloj); $('aviso').textContent = t; reloj = setTimeout(() => ($('aviso').textContent = ''), ms); }
 
   // ---------- Datos: copia local, cola de envíos y hoja de Google ----------
-  const VERSION = 17; // La misma que en sw.js
+  const VERSION = 18; // La misma que en sw.js
   const K = DEMO ? 'demo-' : '1ccb-';
   const guarda = (k, v) => { try { localStorage.setItem(K + k, JSON.stringify(v)); return true; } catch { return false; } };
   const lee = (k) => { try { return JSON.parse(localStorage.getItem(K + k)); } catch { return null; } };
@@ -154,9 +154,9 @@
   let actual = () => inicio();
   const pintar = () => { const y = scrollY; actual(); scrollTo(0, y); };
   const ir = (fn) => { actual = fn; fn(); scrollTo(0, 0); };
-  ['casa|Inicio', 'calendario|Resumen', 'reloj|Próximos', 'meta|Goal', 'ajustes|Ajustes'].forEach((x, i) => {
+  ['casa|Inicio', 'calendario|Resumen', 'reloj|Próximos', 'grupo|Piso', 'meta|Goal', 'ajustes|Ajustes'].forEach((x, i) => {
     if (!i) { const s = el('span'); s.id = 'capsula'; menu.append(s); }
-    const [d, n] = x.split('|'), b = bot('', '', () => ir([() => inicio(), resumen, proximos, goal, ajustes][i]));
+    const [d, n] = x.split('|'), b = bot('', '', () => ir([() => inicio(), resumen, proximos, piso, goal, ajustes][i]));
     b.append(ico(d, 24), n); menu.append(b);
   });
 
@@ -203,7 +203,7 @@
     xs.forEach((g) => {
       const o = abierto === g.id, k = bot('op', '', () => { abierto = o ? null : g.id; const y = scrollY; otra(); scrollTo(0, y); const z = [...P.querySelectorAll('[data-g]')].find((b) => b.dataset.g === g.id); if (z) z.focus({ preventScroll: true }); });
       k.dataset.g = g.id; k.setAttribute('aria-expanded', o); k.append(cuadro(g.icono), el('span', 't', g.nombre), el('b', '', dinero(g.total)), ico(o ? 'arriba' : 'abajo', 18)); l.append(k); if (!o) return;
-      const x = el('div', 'dentro'); g.movs.forEach((m) => { const f = fila(m.concepto + ' · ' + fecha(m.fecha).slice(0, 5), dinero(m.eur)); f.append(quitar(m)); x.append(f); }); if (g.extra) x.append(el('p', 'suave', g.extra)); l.append(x);
+      const x = el('div', 'dentro'); g.movs.forEach((m) => { const f = fila(m.concepto + ' · ' + fecha(m.fecha).slice(0, 5), dinero(m.eur)), cp = M.comp(E).pagos.find((r) => (r.m || []).includes(m.id)); f.append(cp ? bot('', 'Ver', () => ir(() => verComp(cp.id))) : quitar(m)); x.append(f); }); if (g.extra) x.append(el('p', 'suave', g.extra)); l.append(x);
     });
     return l;
   }
@@ -233,7 +233,7 @@
       x.append(g, p);
       P.append(x);
     }
-    const v = M.resumen(E, mes), ent = M.vivos(E).filter((m) => m.tipo === 'ingreso' && m.mes === mes), t = el('div', 'fila'), y = caja('netos', el('div', 'dos'));
+    const v = M.resumen(E, mes), ent = M.vivos(E).filter((m) => m.tipo === 'ingreso' && m.mes === mes && !M.esComp(m)), t = el('div', 'fila'), y = caja('netos', el('div', 'dos'));
     t.append(el('h2', '', 'Resumen ' + nomMes(mes, false) + ':'), bot('pildora', 'Ver resumen', () => ir(() => delMes(mes)))); P.append(t);
     y.firstChild.append(bola('Ingresado', dinero(M.suma(ent, (m) => m.eur)), 'clara'), bola('Gastado', dinero(v.gastado), 'llena'));
     const cap = M.capacidad(E, mes), verCap = abierto === 'capacidad', bc = bola('Capacidad de ahorro', dinero(cap.total), cap.total < 0 ? 'roja' : 'buena', () => { abierto = verCap ? null : 'capacidad'; const z = scrollY; inicio(); scrollTo(0, z); P.querySelector('[data-cap]').focus({ preventScroll: true }); });
@@ -263,7 +263,8 @@
     pantalla(0, 'Me deben', volverDeben || ingreso, true); const l = M.deudores(E);
     if (!l.length) P.append(el('p', 'suave', 'Ahora mismo nadie te debe dinero.'));
     else P.append(caja('verde', el('div', 'fila'))), P.lastChild.firstChild.append(el('span', '', 'En total'), el('strong', '', dinero(M.suma(l, (x) => x.queda))));
-    l.forEach((x) => {
+    M.comp(E).personas.forEach((q) => { const n = M.suma(l.filter((x) => x.persona === q.id), (x) => x.queda); if (!n) return; const k = op(q.nombre, 'grupo', () => persona(q, () => deben())); k.querySelector('.t').append(el('small', 'suave', 'Gastos compartidos')); k.append(el('b', '', dinero(n)), ico('der', 18)); P.append(k); });
+    l.filter((x) => !x.comp).forEach((x) => {
       const c = caja(''), f = el('div', 'fila'), t = el('span', '', x.nombre), tarde = x.vence && x.vence < hoy();
       if (x.nota) t.append(el('span', 'suave nota', x.nota));
       if (x.vence) t.append(el('span', 'suave nota' + (tarde ? ' mal' : ''), (tarde ? 'Desde el ' : 'Para el ') + fecha(x.vence)));
@@ -376,6 +377,7 @@
     }));
   }
   function pago3(g, x, atras, mesFijo) {
+    const tc = x && M.comp(E).tipos.find((t) => t.gasto === x.id); if (tc) return compartir(tc, null, atras);
     pantalla(tab, x ? x.nombre : g.nombre, atras, true);
     const pide = !x && !['super', 'transporte'].includes(g.id); let nom;
     if (g.id === 'parati') { const q = M.quedaParaTi(E, hoy().slice(0, 7)); P.append(el('p', 'suave', q < 0 ? 'Te has pasado ' + dinero(-q) + ' este mes' : 'Te quedan ' + dinero(q) + ' este mes')); }
@@ -441,6 +443,7 @@
       k.append(h, t, el('b', x.sinDinero ? 'mal' : x.eur < 0 ? '' : 'bien', (x.eur < 0 ? '-' : '+') + dinero(Math.abs(x.eur)))); return k;
     };
     if (u.atrasados.length) { const c = el('div', 'lista'); u.atrasados.forEach((x) => c.append(linea(x))); P.append(el('h2', '', 'Atrasados'), c, el('p', 'suave', 'No los sumo hasta que lleguen o les pongas otra fecha.')); }
+    const sf = M.suma(M.deudasComp(E).filter((x) => !x.vence), (x) => x.queda); if (sf) P.append(el('p', 'suave', 'Te deben ' + dinero(sf) + ' de gastos compartidos sin fecha. No los sumo hasta que te paguen.'));
     P.append(el('p', 'suave', 'Solo resto lo obligatorio, las cuotas de IVA y lo que agregas aquí. Comida, transporte y lo demás no están contados.'));
     u.lista.forEach((m, i) => {
       if (i > 1 && m.eventos.every((x) => x.clase === 'fijo' || (i > 3 && x.clase === 'recurrente'))) { const f = fila(nomMes(m.mes) + ' · solo lo fijo', dinero(m.saldo), m.saldo < 0 ? 'mal' : ''); P.append(caja('', f)); return; }
@@ -513,9 +516,134 @@
     if (y) P.append(quitaDe('planes', y)); else P.append(el('p', 'suave', 'Los gastos obligatorios y las cuotas de IVA que ya tienes salen solos en Próximos.'));
   }
 
+  // ---------- Gastos compartidos ----------
+  const dia = (d) => +d.slice(8) + ' ' + nomMes(d.slice(0, 7), false).slice(0, 3), rango = (r) => (r.d && r.h ? dia(r.d) + ' – ' + dia(r.h) : '');
+  const queda = (r, i) => Math.max(0, (r.p[i] || 0) - M.cobradoComp(E, r, i)), pagoDe = (id) => M.comp(E).pagos.find((r) => r.id === id);
+  // Abre el menú de compartir del iPhone (WhatsApp, Copiar…). Si no existe, copia el texto.
+  async function enviar(t) {
+    if (navigator.share) { try { await navigator.share({ text: t }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+    try { await navigator.clipboard.writeText(t); avisar('Copiado. Pégalo en WhatsApp.'); }
+    catch { const a = el('textarea', 'copia'); a.value = t; a.readOnly = true; P.append(a); a.select(); avisar('Mantén pulsado el texto para copiarlo.'); }
+  }
+  const mensaje = (r) => {
+    const l = ['*' + r.n + '*' + (rango(r) ? ' (' + rango(r) + ')' : ''), 'Total: ' + dinero(r.tot) + ' · pagado el ' + dia(r.f), ''];
+    M.comp(E).personas.forEach((q) => { const p = r.p[q.id] || 0, f = queda(r, q.id); if (p || !r.solo) l.push(q.nombre + ': ' + (!p ? 'no le toca' : !f ? dinero(p) + ' ✅ pagado' : f < p ? dinero(p) + ' · faltan ' + dinero(f) : dinero(p))); });
+    return l.join('\n');
+  };
+  function mensajeMes(mes) {
+    const rs = M.comp(E).pagos.filter((r) => r.f.slice(0, 7) === mes && !r.solo).sort((a, b) => a.f.localeCompare(b.f)), l = ['*Resumen de ' + nomMes(mes, false) + ' ' + mes.slice(0, 4) + '*'];
+    M.comp(E).personas.forEach((q) => {
+      const s = rs.filter((r) => r.p[q.id]); if (!s.length) return; const f = M.suma(s, (r) => queda(r, q.id));
+      l.push('', '*' + q.nombre + '*: ' + (f ? 'faltan ' + dinero(f) : 'todo pagado ✅'), ...s.map((r) => { const z = queda(r, q.id); return '· ' + r.n + (rango(r) ? ' (' + rango(r) + ')' : '') + ': ' + dinero(r.p[q.id]) + (!z ? ' ✅' : z < r.p[q.id] ? ', faltan ' + dinero(z) : ''); }));
+    });
+    return l.join('\n');
+  }
+  const mensajeDe = (q) => { const l = M.deudasComp(E).filter((x) => x.persona === q.id); return ['*' + q.nombre + '*, quedan ' + dinero(M.suma(l, (x) => x.queda)), ...l.map((x) => '· ' + x.nota + (rango(x.r) ? ' (' + rango(x.r) + ')' : '') + ': ' + dinero(x.queda))].join('\n'); };
+  const botEnviar = (t, clase, fn) => { const b = bot(clase + ' con', '', () => enviar(fn())); b.append(ico('enviar', 20), t); return b; };
+  function piso() {
+    pantalla(3, 'Gastos compartidos'); const c = M.comp(E), de = M.deudasComp(E), n = bot('gran lima', '', elegirComp); n.append(ico('mas', 26), 'Registrar un pago'); P.append(n);
+    const l = el('div', 'lista'); c.personas.forEach((q) => { const f = M.suma(de.filter((x) => x.persona === q.id), (x) => x.queda), k = op(q.nombre, 'persona', () => persona(q, () => ir(piso))); k.append(el('b', f ? '' : 'bien', f ? dinero(f) : 'Al día'), ico('der', 18)); l.append(k); }); P.append(el('h2', '', 'Te deben'), l);
+    const ms = [...new Set(c.pagos.map((r) => r.f.slice(0, 7)))].sort().reverse(); if (!ms.length) P.append(el('p', 'suave', 'Aún no hay pagos compartidos.'));
+    ms.slice(0, 13).forEach((mes, i) => {
+      const rs = c.pagos.filter((r) => r.f.slice(0, 7) === mes).sort((a, b) => b.f.localeCompare(a.f)), id = 'piso-' + mes, o = !i || abierto === id;
+      if (i) { const k = bot('op', '', () => { abierto = o ? null : id; const y = scrollY; piso(); scrollTo(0, y); }), f = M.suma(rs, (r) => M.suma(c.personas, (q) => queda(r, q.id))); k.setAttribute('aria-expanded', o); k.append(el('span', 't', nomMes(mes)), el('b', '', f ? 'Faltan ' + dinero(f) : 'Todo pagado'), ico(o ? 'arriba' : 'abajo', 18)); P.append(k); } else P.append(el('h2', '', nomMes(mes)));
+      if (!o) return; const s = el('div', 'lista');
+      rs.forEach((r) => { const k = op(r.n, (c.tipos.find((t) => t.id === r.t) || { icono: 'puntos' }).icono, () => ir(() => verComp(r.id))), faltan = c.personas.filter((q) => queda(r, q.id)).map((q) => q.nombre);
+        k.querySelector('.t').append(el('small', 'suave', rango(r) || 'Pagado el ' + dia(r.f)), el('small', faltan.length ? 'mal' : 'bien', faltan.length ? 'Falta ' + faltan.join(', ') : 'Todos pagaron')); k.append(el('b', '', dinero(r.tot)), ico('der', 18)); s.append(k); });
+      P.append(s); if (rs.some((r) => !r.solo)) P.append(botEnviar('Enviar resumen de ' + nomMes(mes, false), 'principal', () => mensajeMes(mes)));
+    });
+    P.append(bot('segundo', 'Cambiar divisiones', divisiones));
+  }
+  function elegirComp() {
+    pantalla(3, '¿Qué pagaste?', () => ir(piso), true); const d = el('div', 'dos'); M.comp(E).tipos.forEach((t) => d.append(op(t.nombre, t.icono, () => compartir(t)))); d.append(op('Otro', 'puntos', () => compartir({ id: 'otro', nombre: '', icono: 'puntos', grupo: 'casa' }))); P.append(d);
+  }
+  // Guarda un pago nuevo o corregido. Al corregir, anula los movimientos anteriores y escribe otros.
+  function guardaComp(r, antes) {
+    const t = M.comp(E).tipos.find((x) => x.id === r.t) || { grupo: 'casa' }, yo = M.propia(r), otros = r.tot - yo, mes = r.f.slice(0, 7), ms = [];
+    if (antes) (antes.m || []).forEach((id) => anotar({ accion: 'anular', id }));
+    if (!r.s) {
+      const libre = t.gasto && !M.vivos(E).some((m) => m.ref === t.gasto && m.mes === mes), base = { tipo: 'pago', cuenta: cuenta('ES').id, fecha: r.f, mes };
+      if (yo > 0) { const id = uid(); ms.push(id); mover({ ...base, id, grupo: t.grupo, concepto: r.n, importe: yo, iva: Math.min(r.iva || 0, yo), ref: libre ? t.gasto : '' }); }
+      if (otros > 0) { const id = uid(); ms.push(id); mover({ ...base, id, grupo: 'adelanto', concepto: r.n + ' · parte de los demás', importe: otros, ref: 'c:' + r.id }); }
+    }
+    cambiar((c) => {
+      const viejo = M.sigMes(hoy().slice(0, 7), -12), k = (c.comp.pagos = c.comp.pagos || []), i = k.findIndex((x) => x.id === r.id); r.m = ms; if (i < 0) k.push(r); else k[i] = r;
+      // Lo cobrado hace más de un año sale de la lista para no llenar la hoja. Sus movimientos se conservan.
+      c.comp.pagos = k.filter((x) => x.f.slice(0, 7) >= viejo || Object.keys(x.p).some((q) => queda(x, q)));
+    });
+  }
+  const cobra = (r, i, importe, f) => mover({ tipo: 'ingreso', grupo: 'devolucion', concepto: M.comp(E).personas.find((q) => q.id === i).nombre + ' · ' + r.n, cuenta: cuenta('ES').id, importe, ref: 'c:' + r.id + ':' + i, fecha: f });
+  function compartir(t, r, atras) {
+    const igual = !t.partes, ps = M.comp(E).personas, m0 = hoy().slice(0, 7), pm = igual ? M.sigMes(m0, -1) : m0, fin = (m) => m + '-' + String(new Date(+m.slice(0, 4), +m.slice(5), 0).getDate());
+    pantalla(3, r ? r.n : t.nombre || 'Otro gasto', atras || (r ? () => ir(() => verComp(r.id)) : elegirComp), true);
+    const nom = t.id === 'otro' ? campo('¿Qué es?', r && r.n, 'Bombillas') : null, c = campo('Total que pagaste (€)', r ? editar(r.tot) : editar(t.total), '00,00 €', 'num'), f = campo('¿Qué día lo pagaste?', r ? r.f : hoy(), '', 'date'), d = campo('Factura desde', r ? r.d : t.id === 'otro' ? '' : pm + '-01', '', 'date'), h = campo('hasta', r ? r.h : t.id === 'otro' ? '' : fin(pm), '', 'date');
+    const iva = t.iva ? campo('IVA que deduzco (€)', editar(r ? r.iva : t.iva), '00,00 €') : null, s = marca('Ya está descontado de mi saldo', r && r.s), yo = marca('Yo también estuve', !r || M.propia(r) > 0), e = fallo(nom, c, f, d, h, iva), mia = el('b'), st = {}, val = {}, ds = el('div', 'dos'); f.i.max = hoy(); ds.append(d.l, h.l); if (iva) iva.i.inputMode = 'decimal';
+    if (nom) P.append(nom.l); P.append(c.l, f.l, ds, el('h2', '', igual ? '¿Quién estuvo?' : '¿Quién paga?')); if (igual) P.append(yo.l);
+    const cuentas = () => { const tot = M.leer(c.i.value); if (igual) { const x = M.reparte(tot, ps.filter((q) => st[q.id].v !== 'no').map((q) => q.id), yo.i.checked); ps.forEach((q) => { val[q.id] = x[q.id] || 0; st[q.id].b.textContent = dinero(val[q.id]); }); } else ps.forEach((q) => { val[q.id] = st[q.id].v === 'no' ? 0 : M.leer(st[q.id].i.value); }); const mi = tot - M.suma(ps, (q) => val[q.id]); mia.textContent = dinero(mi); mia.className = mi < 0 ? 'mal' : ''; return mi; };
+    ps.forEach((q) => {
+      const ya = r ? M.cobradoComp(E, r, q.id) : 0, o = (st[q.id] = { v: r ? (!r.p[q.id] ? 'no' : ya ? 'pago' : 'debe') : igual || t.partes[q.id] ? 'debe' : 'no', ya }), k = caja(''), z = el('div', 'fila'), g = el('div', 'tres'), bs = [];
+      z.append(el('span', 'fuerte', q.nombre)); if (igual) z.append((o.b = el('b'))); else { const w = campo('', editar(r ? r.p[q.id] : t.partes[q.id]), '0,00'); o.i = w.i; w.i.inputMode = 'decimal'; w.i.setAttribute('aria-label', 'Parte de ' + q.nombre); w.i.addEventListener('input', () => { e.textContent = ''; cuentas(); }); z.append(w.l); w.l.classList.add('corto'); }
+      const pinta = () => { bs.forEach(([b, v]) => b.setAttribute('aria-pressed', v === o.v)); if (o.i) o.i.disabled = o.v === 'no'; };
+      [['debe', 'No ha pagado'], ['pago', 'Ya me pagó'], ['no', 'No le toca']].forEach(([v, n]) => { const b = bot('chip', n, () => { if (o.ya && v !== 'pago') { e.textContent = q.nombre + ' ya te pagó ' + dinero(o.ya) + '. Deshazlo antes desde el pago.'; return; } o.v = v; if (v !== 'no' && o.i && !M.leer(o.i.value)) o.i.value = editar((t.partes || {})[q.id]); pinta(); cuentas(); }); b.setAttribute('aria-label', q.nombre + ': ' + n); bs.push([b, v]); g.append(b); }); pinta(); k.append(z, g); P.append(k);
+    });
+    const mi = el('div', 'fila'); mi.append(el('span', '', 'Tu parte'), mia); P.append(caja('verde', mi)); if (iva) P.append(iva.l); P.append(s.l, el('p', 'suave', 'Márcalo solo si es un pago antiguo que tu saldo de ' + cuenta('ES').nombre + ' ya tiene restado.'));
+    c.i.addEventListener('input', cuentas); yo.i.onchange = cuentas; cuentas();
+    P.append(e, bot('principal', 'Guardar', () => {
+      const tot = M.leer(c.i.value), nn = nom ? nom.i.value.trim() : r ? r.n : t.nombre, x = cuentas(); if (!nn) { e.textContent = 'Escribe qué es.'; return; } if (!tot) { e.textContent = 'Escribe cuánto pagaste.'; return; } if (!fechaOk(f.i.value, e)) return;
+      if ((d.i.value || h.i.value) && !(d.i.value && h.i.value && d.i.value <= h.i.value)) { e.textContent = 'Revisa las fechas de la factura.'; return; } if (x < 0) { e.textContent = 'Las partes suman más que el total.'; return; } if (igual && !yo.i.checked && x) { e.textContent = 'Marca al menos a una persona.'; return; }
+      const mal = ps.find((q) => val[q.id] < st[q.id].ya); if (mal) { e.textContent = mal.nombre + ' ya te pagó ' + dinero(st[mal.id].ya) + ', más de lo que le tocaría ahora.'; return; } if (iva && !deduceOk(iva, Math.max(1, x), e)) return;
+      const n = { id: r ? r.id : uid(), t: t.id, n: nn, f: f.i.value, d: d.i.value, h: h.i.value, tot, p: Object.fromEntries(ps.filter((q) => val[q.id]).map((q) => [q.id, val[q.id]])), x: { ...((r && r.x) || {}) }, v: { ...((r && r.v) || {}) } }; if (iva) n.iva = M.leer(iva.i.value); if (t.solo) n.solo = true; if (s.i.checked) n.s = 1;
+      const nuevos = ps.filter((q) => st[q.id].v === 'pago' && !st[q.id].ya && val[q.id]); if (n.s) nuevos.forEach((q) => { n.x[q.id] = val[q.id]; });
+      guardaComp(n, r); if (!n.s) nuevos.forEach((q) => cobra(n, q.id, val[q.id], hoy())); ir(() => verComp(n.id)); avisar('Guardado');
+    }));
+  }
+  function verComp(id) {
+    const r = pagoDe(id); if (!r) return piso(); pantalla(3, r.n, () => ir(piso)); const c = caja(''); c.append(fila('Total', dinero(r.tot)), fila('Pagado el', fecha(r.f))); if (rango(r)) c.append(fila('Factura', rango(r))); c.append(fila('Tu parte', dinero(M.propia(r)))); P.append(c, botEnviar('Enviar al grupo', 'principal', () => mensaje(pagoDe(id))));
+    M.comp(E).personas.forEach((q) => {
+      const p = r.p[q.id] || 0, f = queda(r, q.id), ya = p - f, k = caja(''), z = el('div', 'fila'), t = el('span', 'fuerte', q.nombre), g = el('div', 'tres'), v = !p ? 'no' : f ? 'debe' : 'pago';
+      if (ya && f) t.append(el('small', 'suave nota', 'Te pagó ' + dinero(ya) + ', faltan ' + dinero(f))); const us = M.vivos(E).filter((m) => m.ref === 'c:' + r.id + ':' + q.id); if (us.length) t.append(el('small', 'suave nota', 'Te pagó el ' + us.map((m) => dia(m.fecha)).join(' y el '))); if (f && (r.v || {})[q.id]) t.append(el('small', 'suave nota', 'Para el ' + dia(r.v[q.id])));
+      z.append(t, el('b', f ? 'mal' : p ? 'bien' : 'suave', p ? dinero(f || p) : '—'));
+      const seguro = (b, n, fn) => { if (b.dataset.ok) return fn(); b.dataset.ok = 1; b.textContent = '¿Seguro?'; setTimeout(() => { delete b.dataset.ok; b.textContent = n; }, 4000); };
+      const deshace = () => { us.forEach((m) => anotar({ accion: 'anular', id: m.id })); if ((r.x || {})[q.id]) cambiar((w) => { delete w.comp.pagos.find((y) => y.id === r.id).x[q.id]; }); verComp(id); avisar(q.nombre + ' vuelve a deberte'); };
+      [['debe', 'No ha pagado'], ['pago', 'Ya me pagó'], ['no', 'No le toca']].forEach(([s, n]) => { const b = bot('chip', n, () => {
+        if (s === v && !(s === 'debe' && ya)) return;
+        if (s === 'pago') { if (p) cobroComp([{ r, i: q.id }], q, () => ir(() => verComp(id))); else compartir(M.comp(E).tipos.find((y) => y.id === r.t) || { id: 'otro', grupo: 'casa' }, r); return; }
+        if (s === 'debe') { if (p) seguro(b, n, deshace); else compartir(M.comp(E).tipos.find((y) => y.id === r.t) || { id: 'otro', grupo: 'casa' }, r); return; }
+        if (ya) { avisar(q.nombre + ' ya te pagó. Toca antes «No ha pagado» para deshacerlo.'); return; }
+        seguro(b, n, () => { const w = JSON.parse(JSON.stringify(r)), ti = M.comp(E).tipos.find((y) => y.id === r.t), resto = Object.keys(w.p).filter((y) => y !== q.id); if (!ti || !ti.partes) { const yo = M.propia(r) > 0; if (!yo && !resto.length) { avisar('Tiene que quedar alguien.'); return; } w.p = M.reparte(w.tot, resto, yo); if (resto.some((y) => w.p[y] < M.cobradoComp(E, r, y))) return; } else delete w.p[q.id]; guardaComp(w, r); verComp(id); avisar('Repartido de nuevo'); });
+      }); b.setAttribute('aria-label', q.nombre + ': ' + n); b.setAttribute('aria-pressed', s === v); g.append(b); }); k.append(z, g); P.append(k);
+    });
+    const x = bot('segundo mal', 'Borrar este pago', () => { if (!x.dataset.ok) { x.dataset.ok = 1; x.textContent = '¿Seguro? Se deshace todo'; setTimeout(() => { delete x.dataset.ok; x.textContent = 'Borrar este pago'; }, 4000); return; } M.vivos(E).filter((m) => (r.m || []).includes(m.id) || String(m.ref).startsWith('c:' + r.id)).forEach((m) => anotar({ accion: 'anular', id: m.id })); cambiar((w) => { w.comp.pagos = w.comp.pagos.filter((y) => y.id !== r.id); }); ir(piso); avisar('Pago borrado'); });
+    P.append(bot('segundo', 'Corregir', () => compartir(M.comp(E).tipos.find((y) => y.id === r.t) || { id: 'otro', grupo: 'casa' }, r)), x);
+  }
+  // Registra lo que paga una persona. Si es por varias cosas, cubre primero lo más antiguo.
+  function cobroComp(xs, q, atras) {
+    const tot = M.suma(xs, (x) => queda(x.r, x.i)); pantalla(3, q.nombre + ' me pagó', atras, true); const c = campo('Cantidad (€)', editar(tot), '00,00 €', 'num'), f = campo('¿Qué día?', hoy(), '', 'date'), s = marca('Ya está sumado en mi saldo'), e = fallo(c, f); f.i.max = hoy();
+    P.append(c.l, f.l, s.l, el('p', 'suave', 'Si no lo marcas, se suma a ' + cuenta('ES').nombre + '.' + (xs.length > 1 ? ' Si es una parte, cubre primero lo más antiguo.' : '')), e, bot('principal', 'Confirmar', () => {
+      let i = M.leer(c.i.value); if (!i) { e.textContent = 'Escribe una cantidad.'; return; } if (i > tot) { e.textContent = 'Solo te debe ' + dinero(tot) + '.'; return; } if (!fechaOk(f.i.value, e)) return; const l = [];
+      xs.forEach((x) => { const n = Math.min(i, queda(x.r, x.i)); i -= n; if (n) l.push([x, n]); });
+      if (s.i.checked) cambiar((w) => l.forEach(([x, n]) => { const r = w.comp.pagos.find((y) => y.id === x.r.id); r.x = r.x || {}; r.x[x.i] = (r.x[x.i] || 0) + n; })); else l.forEach(([x, n]) => cobra(x.r, x.i, n, f.i.value)); atras(); avisar('Guardado');
+    }));
+  }
+  function persona(q, atras) {
+    const yo = () => persona(q, atras), l = M.deudasComp(E).filter((x) => x.persona === q.id), xs = l.map((x) => ({ r: x.r, i: q.id })); pantalla(3, q.nombre, atras, true); if (!l.length) { P.append(el('p', 'suave', 'No te debe nada.')); return; }
+    const f = el('div', 'fila'); f.append(el('span', '', 'Te debe'), el('strong', '', dinero(M.suma(l, (x) => x.queda)))); P.append(caja('verde', f), bot('principal', 'Me pagó', () => cobroComp(xs, q, yo)), botEnviar('Enviar a ' + q.nombre, 'segundo', () => mensajeDe(q)));
+    const s = el('div', 'lista'); l.forEach((x) => { const k = op(x.nota, 'recibo', () => ir(() => verComp(x.r.id))); k.querySelector('.t').append(el('small', 'suave', rango(x.r) || 'Pagado el ' + dia(x.r.f))); k.append(el('b', '', dinero(x.queda)), ico('der', 18)); s.append(k); }); P.append(el('h2', '', 'De qué'), s);
+    const v = campo('¿Cuándo crees que te paga? (opcional)', l.map((x) => x.vence).filter(Boolean).sort()[0], '', 'date'); v.i.onchange = () => { if (v.i.value && v.i.value < hoy()) return; cambiar((w) => l.forEach((x) => { const r = w.comp.pagos.find((y) => y.id === x.r.id); r.v = r.v || {}; if (v.i.value) r.v[q.id] = v.i.value; else delete r.v[q.id]; })); avisar(v.i.value ? 'Guardado. Ya sale en Próximos.' : 'Sin fecha'); }; P.append(v.l);
+  }
+  function divisiones() {
+    pantalla(3, 'Divisiones', () => ir(piso), true); const l = el('div', 'lista'); M.comp(E).tipos.forEach((t) => { const k = op(t.nombre, t.icono, () => division(t)); k.append(el('b', '', t.partes ? dinero(t.total) : 'A partes iguales'), ico('der', 18)); l.append(k); }); P.append(el('p', 'suave', 'Lo que cambies aquí vale para los pagos nuevos.'), l);
+  }
+  function division(t) {
+    pantalla(3, t.nombre, divisiones, true); if (!t.partes) { P.append(el('p', '', 'Se divide a partes iguales entre los que marques en cada pago.')); return; }
+    const ps = M.comp(E).personas, c = campo('Total (€)', editar(t.total), '00,00 €', 'num'), xs = ps.map((q) => campo('Parte de ' + q.nombre + ' (€)', editar(t.partes[q.id]), '0,00')), m = el('b'), e = fallo(c, ...xs), f = el('div', 'fila'), calc = () => { const n = M.leer(c.i.value) - M.suma(xs, (x) => M.leer(x.i.value)); m.textContent = dinero(n); return n; };
+    f.append(el('span', '', 'Tu parte'), m); [c, ...xs].forEach((x) => { x.i.inputMode = 'decimal'; x.i.addEventListener('input', calc); }); calc();
+    P.append(c.l, ...xs.map((x) => x.l), caja('verde', f), e, bot('principal', 'Guardar', () => { const n = calc(), tot = M.leer(c.i.value); if (!tot || n < 0) { e.textContent = 'Las partes suman más que el total.'; return; } cambiar((w) => { const y = w.comp.tipos.find((z) => z.id === t.id); y.total = tot; y.partes = Object.fromEntries(ps.map((q, i) => [q.id, M.leer(xs[i].i.value)]).filter((z) => z[1])); const g = w.gastos.find((z) => z.id === t.gasto); if (g) g.importe = n; }); divisiones(); avisar('Guardado'); }));
+  }
+
   // ---------- Goal ----------
   function goal() {
-    pantalla(3, 'Goal'); const g = M.meta(E, hoy()), fin = nomMes(E.config.metaMes, false) + ' de ' + E.config.metaMes.slice(0, 4), h = el('div', 'heroe');
+    pantalla(4, 'Goal'); const g = M.meta(E, hoy()), fin = nomMes(E.config.metaMes, false) + ' de ' + E.config.metaMes.slice(0, 4), h = el('div', 'heroe');
     h.append(el('small', '', 'En ' + fin + ' tendrías'), el('span', 'cifra', dinero(g.final)), el('small', '', `Ya tienes ${corto(g.total)} apartados. ` + (g.media < 0 ? `Te faltarían de media ${dinero(-g.media)} al mes` : `Te sobrarían de media ${dinero(g.media)} al mes`))); P.append(h);
     if (g.quedan > 0) {
       let x = g.extra; const c = el('div', 'empuje'), t = el('p'), b = el('b'), d = el('div', 'dos'); t.setAttribute('aria-live', 'polite');
@@ -536,17 +664,17 @@
     P.append(l, bot('segundo', 'Cambiar meta', cambiaMeta));
   }
   function aAhorro() {
-    pantalla(3, 'Pasar a ahorro', () => ir(goal), true); const c = campo('Cantidad (€)', '', '00,00 €', 'num'), e = fallo(c);
+    pantalla(4, 'Pasar a ahorro', () => ir(goal), true); const c = campo('Cantidad (€)', '', '00,00 €', 'num'), e = fallo(c);
     P.append(c.l, el('p', 'suave', 'Haz el traspaso en tu banco y apúntalo aquí. Se descuenta de ' + cuenta('ES').nombre + '.'), e, bot('principal', 'Confirmar', () => { const i = M.leer(c.i.value); if (!i) { e.textContent = 'Escribe una cantidad.'; return; } mover({ tipo: 'ahorro', concepto: 'Ahorro', cuenta: cuenta('ES').id, importe: i }); ir(goal); avisar(dinero(i) + ' más en tu ahorro'); }));
   }
   function cambiaMeta() {
-    pantalla(3, 'Tu meta', () => ir(goal), true); const c = campo('Quiero llegar a (€)', editar(E.config.meta), '15000', 'num'), f = campo('En el mes', E.config.metaMes, '2027-12', 'month'), a = campo('Lo que ya tenía ahorrado antes de usar la app (€)', editar(E.config.ahorroInicial), '00,00 €', 'num'), e = fallo(c, f, a);
+    pantalla(4, 'Tu meta', () => ir(goal), true); const c = campo('Quiero llegar a (€)', editar(E.config.meta), '15000', 'num'), f = campo('En el mes', E.config.metaMes, '2027-12', 'month'), a = campo('Lo que ya tenía ahorrado antes de usar la app (€)', editar(E.config.ahorroInicial), '00,00 €', 'num'), e = fallo(c, f, a);
     P.append(c.l, f.l, a.l, e, bot('principal', 'Guardar', () => { const i = M.leer(c.i.value); if (!i) { e.textContent = 'Escribe tu meta.'; return; } if (!/^20\d\d-(0[1-9]|1[0-2])$/.test(f.i.value) || f.i.value < hoy().slice(0, 7)) { e.textContent = 'Elige un mes que no haya pasado.'; return; } cambiar((k) => { k.meta = i; k.metaMes = f.i.value; k.ahorroInicial = M.leer(a.i.value); }); ir(goal); avisar('Meta guardada'); }));
   }
 
   // ---------- Ajustes ----------
   function ajustes() {
-    pantalla(4, 'Ajustes'); const c = E.config, l = (t, xs, mas, fn) => { P.append(el('h2', '', t)); const d = el('div', 'lista'); xs.forEach((x) => d.append(x)); P.append(d); if (mas) P.append(bot('segundo', mas, fn)); };
+    pantalla(5, 'Ajustes'); const c = E.config, l = (t, xs, mas, fn) => { P.append(el('h2', '', t)); const d = el('div', 'lista'); xs.forEach((x) => d.append(x)); P.append(d); if (mas) P.append(bot('segundo', mas, fn)); };
     const it = (n, v, i, fn) => { const b = op(n, i, fn); b.append(el('b', '', v), ico('der', 18)); return b; };
     l('Presupuesto', [it('Para ti, al mes', dinero(c.paraTi), 'feliz', () => unNumero('Para ti, al mes', 'Cantidad (€)', c.paraTi, (k, v) => { k.paraTi = v; })), it('Euros por 1 US$', String(c.cambio / 10000).replace('.', ','), 'repetir', cambioUsd)]);
     if (c.cambioAuto !== false && c.cambioFecha) P.append(el('p', 'suave', 'Cambio del dólar del ' + fecha(c.cambioFecha) + ', Banco Central Europeo. Se actualiza solo.'));
@@ -556,9 +684,9 @@
     P.append(el('p', 'suave centro', 'Versión ' + VERSION));
     if (!DEMO) P.append(bot('segundo', 'Cambiar el enlace de Apps Script', () => conectar()));
   }
-  function unNumero(t, et, v, fn) { pantalla(4, t, ajustes, true); const c = campo(et, editar(v), '00,00 €', 'num'), e = fallo(c); P.append(c.l, e, bot('principal', 'Guardar', () => { const i = M.leer(c.i.value); if (!i) { e.textContent = 'Escribe una cantidad.'; return; } cambiar((k) => fn(k, i)); ajustes(); avisar('Guardado'); })); }
+  function unNumero(t, et, v, fn) { pantalla(5, t, ajustes, true); const c = campo(et, editar(v), '00,00 €', 'num'), e = fallo(c); P.append(c.l, e, bot('principal', 'Guardar', () => { const i = M.leer(c.i.value); if (!i) { e.textContent = 'Escribe una cantidad.'; return; } cambiar((k) => fn(k, i)); ajustes(); avisar('Guardado'); })); }
   function cambioUsd() {
-    pantalla(4, 'Cambio del dólar', ajustes, true); const auto = E.config.cambioAuto !== false, a = marca('Actualizar solo cada día', auto), c = campo('Euros por 1 US$', String(E.config.cambio / 10000).replace('.', ','), '0,85', 'num'), e = fallo(c);
+    pantalla(5, 'Cambio del dólar', ajustes, true); const auto = E.config.cambioAuto !== false, a = marca('Actualizar solo cada día', auto), c = campo('Euros por 1 US$', String(E.config.cambio / 10000).replace('.', ','), '0,85', 'num'), e = fallo(c);
     const ver = () => { c.i.disabled = a.i.checked; }; a.i.onchange = ver; ver();
     P.append(a.l, c.l, el('p', 'suave', 'Usa el cambio del Banco Central Europeo. Tu banco puede aplicar otro distinto. Lo ya registrado no cambia.'), e, bot('principal', 'Guardar', () => {
       if (a.i.checked) { cambiar((k) => { k.cambioAuto = true; }); guarda('cambioDia', ''); ajustes(); avisar('El cambio se actualizará solo'); cambioDelDia(); return; }
@@ -567,17 +695,17 @@
     }));
   }
   function saldo(k) {
-    pantalla(4, k.nombre, ajustes, true); const c = campo('Saldo real en el banco' + (k.moneda === 'USD' ? ' (US$)' : ' (€)'), editar(k.saldo), '00,00', 'num'), e = fallo(c);
+    pantalla(5, k.nombre, ajustes, true); const c = campo('Saldo real en el banco' + (k.moneda === 'USD' ? ' (US$)' : ' (€)'), editar(k.saldo), '00,00', 'num'), e = fallo(c);
     P.append(c.l, el('p', 'suave', 'Úsalo solo si no coincide con tu banco. No cuenta como ingreso ni como gasto.'), e, bot('principal', 'Guardar', () => { const s = c.i.value.trim(), i = M.leer(s); if (!i && !/^0+([.,]0{1,2})?$/.test(s)) { e.textContent = 'Escribe el saldo, por ejemplo 1200,50.'; return; } const d = i - k.saldo; if (d) mover({ tipo: 'ajuste', concepto: 'Corrección de saldo', cuenta: k.id, importe: d }); ajustes(); avisar('Saldo corregido'); }));
   }
   function gasto(g) {
-    pantalla(4, g ? g.nombre : 'Nuevo gasto fijo', ajustes, true); const n = campo('Nombre', g && g.nombre, 'Seguro'), q = elige('Conjunto', M.GRUPOS.filter((x) => x.fijo).map((x) => [x.id, x.nombre]), g ? g.grupo : 'casa'), c = campo('Cantidad al mes (€)', g ? editar(g.importe) : '', '00,00 €', 'num'), v = marca('Cambia cada mes', g && g.variable), ob = marca('Es obligatorio: cuenta en Próximos', g && g.obligatorio), di = campo('Día del mes en que se cobra (opcional)', g && g.dia ? String(g.dia) : '', '29'), dd = campo('IVA que deduzco (€), solo con factura a tu nombre', g ? editar(g.deduce) : '', '00,00 €'), e = fallo(n, c, dd, di);
+    pantalla(5, g ? g.nombre : 'Nuevo gasto fijo', ajustes, true); const n = campo('Nombre', g && g.nombre, 'Seguro'), q = elige('Conjunto', M.GRUPOS.filter((x) => x.fijo).map((x) => [x.id, x.nombre]), g ? g.grupo : 'casa'), c = campo('Cantidad al mes (€)', g ? editar(g.importe) : '', '00,00 €', 'num'), v = marca('Cambia cada mes', g && g.variable), ob = marca('Es obligatorio: cuenta en Próximos', g && g.obligatorio), di = campo('Día del mes en que se cobra (opcional)', g && g.dia ? String(g.dia) : '', '29'), dd = campo('IVA que deduzco (€), solo con factura a tu nombre', g ? editar(g.deduce) : '', '00,00 €'), e = fallo(n, c, dd, di);
     dd.i.inputMode = 'decimal'; di.i.inputMode = 'numeric'; const ver = () => { dd.l.hidden = q.i.value !== 'trabajo'; }; q.i.onchange = ver; ver();
     P.append(n.l, q.l, c.l, dd.l, di.l, el('p', 'suave', 'Si pones el día, desde cuatro días antes verás un aviso en Inicio cuando falte dinero para pagarlo.'), v.l, ob.l, e, bot('principal', 'Guardar', () => { const i = M.leer(c.i.value); if (!n.i.value.trim() || !i) { e.textContent = 'Completa el nombre y la cantidad.'; return; } const tr = q.i.value === 'trabajo'; if (tr && !deduceOk(dd, i, e)) return; const dt = di.i.value.trim(); if (dt && !/^([1-9]|[12]\d|3[01])$/.test(dt)) { e.textContent = 'El día va del 1 al 31. Déjalo vacío si no hay.'; return; } const d = { dia: +dt || 0, nombre: n.i.value.trim(), grupo: q.i.value, importe: i, variable: v.i.checked, obligatorio: ob.i.checked, deduce: tr ? M.leer(dd.i.value) : 0 }; cambiar((k) => { const x = g && k.gastos.find((y) => y.id === g.id); if (x) Object.assign(x, d); else k.gastos.push({ id: 'g_' + uid(), desde: hoy().slice(0, 7), ...d }); }); ajustes(); avisar('Guardado'); }));
     if (g) P.append(bot('segundo mal', 'Dejar de pagarlo', () => { cambiar((k) => { k.gastos.find((y) => y.id === g.id).baja = true; }); ajustes(); avisar(g.nombre + ' ya no saldrá en pendientes'); }));
   }
   function cliente(x) {
-    pantalla(4, x.nombre, ajustes, true); const n = campo('Nombre', x.nombre, ''), c = campo((x.pais === 'EC' ? 'Cantidad' : 'Base imponible') + ' habitual', editar(x.base), '00,00', 'num'), e = fallo(n, c);
+    pantalla(5, x.nombre, ajustes, true); const n = campo('Nombre', x.nombre, ''), c = campo((x.pais === 'EC' ? 'Cantidad' : 'Base imponible') + ' habitual', editar(x.base), '00,00', 'num'), e = fallo(n, c);
     P.append(n.l, c.l, e, bot('principal', 'Guardar', () => { if (!n.i.value.trim()) { e.textContent = 'Escribe el nombre.'; return; } cambiar((k) => Object.assign(k.clientes.find((y) => y.id === x.id), { nombre: n.i.value.trim(), base: M.leer(c.i.value) })); ajustes(); avisar('Guardado'); }), bot('segundo mal', 'Quitar de la lista', () => { cambiar((k) => { k.clientes = k.clientes.filter((y) => y.id !== x.id); }); ajustes(); }));
   }
 
@@ -587,7 +715,7 @@
     if (!d) {
       const m = hoy().slice(0, 7), a = M.sigMes(m, -2), b = M.sigMes(m, -1), p = (id, mes, grupo, concepto, importe, ref) => ({ id: 'demo_' + id, fecha: mes + '-01', mes, tipo: 'pago', grupo, concepto, cuenta: 'a', importe, eur: importe, base: 0, iva: 0, irpf: 0, reserva: 0, ref: ref || '', anulado: false });
       const g = (id, nombre, grupo, importe, variable) => ({ id: 'g_' + id, nombre, grupo, importe, variable: !!variable, desde: a });
-      d = { config: { version: 1, inicio: a, cambio: 9000, iva: 2100, irpf: 700, meta: 1500000, metaMes: M.sigMes(m, 12), ahorroInicial: 0, paraTi: 25000, previsto: { super: 20000, transporte: 8000 }, cuentas: [{ id: 'a', nombre: 'Banco Uno', moneda: 'EUR', inicial: 420000, pais: 'ES', color: ['#d82e1f'] }, { id: 'b', nombre: 'Banco Dos', moneda: 'USD', inicial: 80000, pais: 'EC', color: ['#c62978', '#6e105a'] }], clientes: [{ id: 'c1', nombre: 'Cliente Norte', icono: 'feliz', base: 200000, pais: 'ES' }, { id: 'c2', nombre: 'Cliente Sur', icono: 'bolos', base: 30000, pais: 'EC' }], gastos: [{ ...g(1, 'Alquiler', 'casa', 60000), obligatorio: true }, g(2, 'Electricidad', 'casa', 4000, 1), g(3, 'Agua', 'casa', 2500, 1), { ...g(4, 'Internet', 'casa', 3000), dia: +hoy().slice(8) }, { ...g(5, 'Gestoría', 'trabajo', 7260), deduce: 1260 }, g(6, 'Autónomo', 'trabajo', 9000), g(7, 'Gimnasio', 'personal', 4000), g(8, 'Spotify', 'suscripciones', 1200)], cuotas: [{ id: 'q1', nombre: '2T · Última cuota', vence: M.sigMes(m, 0) + '-01', importe: 20000, reserva: false }, { id: 'q2', nombre: '3T · Primera cuota', vence: M.sigMes(m) + '-05', importe: 21000, reserva: false }], cierres: {}, cobros: [{ id: 'f1', nombre: 'Cliente Norte', pais: 'ES', base: 40000, vence: M.sigMes(m) + '-16', nota: 'Vídeo de Navidad', trabajo: m + '-02' }, { id: 'f2', nombre: 'Cliente Sur', pais: 'EC', base: 30000, vence: b + '-20', nota: '', trabajo: '' }], planes: [{ id: 'v1', nombre: 'Viaje', importe: 45000, vence: M.sigMes(m, 2) + '-10', nota: 'Vuelos y hotel' }], deben: [{ id: 'p1', nombre: 'Ana', nota: 'Cena', importe: 5000, vence: b + '-10' }] }, movs: [] };
+      d = { config: { version: 1, inicio: a, cambio: 9000, iva: 2100, irpf: 700, meta: 1500000, metaMes: M.sigMes(m, 12), ahorroInicial: 0, paraTi: 25000, previsto: { super: 20000, transporte: 8000 }, cuentas: [{ id: 'a', nombre: 'Banco Uno', moneda: 'EUR', inicial: 420000, pais: 'ES', color: ['#d82e1f'] }, { id: 'b', nombre: 'Banco Dos', moneda: 'USD', inicial: 80000, pais: 'EC', color: ['#c62978', '#6e105a'] }], clientes: [{ id: 'c1', nombre: 'Cliente Norte', icono: 'feliz', base: 200000, pais: 'ES' }, { id: 'c2', nombre: 'Cliente Sur', icono: 'bolos', base: 30000, pais: 'EC' }], gastos: [{ ...g(1, 'Alquiler', 'casa', 60000), obligatorio: true }, g(2, 'Electricidad', 'casa', 4000, 1), g(3, 'Agua', 'casa', 2500, 1), { ...g(4, 'Internet', 'casa', 3000), dia: +hoy().slice(8) }, { ...g(5, 'Gestoría', 'trabajo', 7260), deduce: 1260 }, g(6, 'Autónomo', 'trabajo', 9000), g(7, 'Gimnasio', 'personal', 4000), g(8, 'Spotify', 'suscripciones', 1200)], cuotas: [{ id: 'q1', nombre: '2T · Última cuota', vence: M.sigMes(m, 0) + '-01', importe: 20000, reserva: false }, { id: 'q2', nombre: '3T · Primera cuota', vence: M.sigMes(m) + '-05', importe: 21000, reserva: false }], cierres: {}, comp: { personas: [{ id: 'lu', nombre: 'Luis' }, { id: 'ma', nombre: 'Marta' }, { id: 'pa', nombre: 'Pablo' }], pagos: [], tipos: [{ id: 'renta', nombre: 'Renta', icono: 'llave', grupo: 'casa', total: 300000, partes: { lu: 95000, ma: 95000, pa: 55000 } }, { id: 'desp', nombre: 'Despacho', icono: 'edificio', grupo: 'trabajo', total: 60500, iva: 10500, solo: true, partes: { pa: 25000 } }, { id: 'luz', nombre: 'Luz', icono: 'rayo', grupo: 'casa' }, { id: 'limp', nombre: 'Limpieza', icono: 'gota', grupo: 'casa' }] }, cobros: [{ id: 'f1', nombre: 'Cliente Norte', pais: 'ES', base: 40000, vence: M.sigMes(m) + '-16', nota: 'Vídeo de Navidad', trabajo: m + '-02' }, { id: 'f2', nombre: 'Cliente Sur', pais: 'EC', base: 30000, vence: b + '-20', nota: '', trabajo: '' }], planes: [{ id: 'v1', nombre: 'Viaje', importe: 45000, vence: M.sigMes(m, 2) + '-10', nota: 'Vuelos y hotel' }], deben: [{ id: 'p1', nombre: 'Ana', nota: 'Cena', importe: 5000, vence: b + '-10' }] }, movs: [] };
       let n = 0; [a, b].forEach((x) => d.config.gastos.forEach((y) => d.movs.push(p(++n, x, y.grupo, y.nombre, y.importe, y.id))));
       d.movs.push(p(++n, a, 'super', 'Supermercado', 18640), p(++n, b, 'super', 'Supermercado', 21275), p(++n, b, 'parati', 'Cena', 15150), p(++n, m, 'casa', 'Alquiler', 60000, 'g_1'), { ...p(++n, a, '', 'Ahorro', 85000), tipo: 'ahorro' }, { ...p(++n, b, '', 'Ahorro', 95000), tipo: 'ahorro' }); d.config.cierres[a] = 'no';
     }

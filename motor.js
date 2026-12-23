@@ -54,15 +54,37 @@
       .map((q) => ({ ...q, grupo: 'iva', clase: 'cuota' }));
     return [...cuotas.sort((a, b) => a.vence.localeCompare(b.vence)), ...fijos];
   }
+  // ---------- Gastos compartidos ----------
+  // Un pago compartido guarda en config.comp.pagos: total (tot), lo que toca a cada persona (p), lo cobrado sin tocar el saldo (x) y fecha esperada (v).
+  // En los movimientos, la parte propia es un gasto normal y la de los demás va en el grupo «adelanto», que no cuenta como gasto.
+  const comp = (e) => ({ personas: [], tipos: [], pagos: [], ...(e.config.comp || {}) });
+  const esComp = (m) => m.grupo === 'adelanto' || String(m.ref || '').startsWith('c:');
+  // Partes iguales. Los céntimos que sobran los pones tú; si no estuviste, van a los primeros.
+  function reparte(tot, ids, yo) {
+    const n = ids.length + (yo ? 1 : 0), r = {}; if (!n) return r;
+    const b = Math.floor(tot / n); let resto = yo ? 0 : tot - b * n;
+    ids.forEach((i) => { r[i] = b + (resto > 0 ? 1 : 0); resto--; });
+    return r;
+  }
+  const propia = (r) => r.tot - suma(Object.values(r.p), (x) => x);
+  const cobradoComp = (e, r, i) => ((r.x || {})[i] || 0) + suma(vivos(e).filter((m) => m.ref === 'c:' + r.id + ':' + i), (m) => m.eur);
+  function deudasComp(e) {
+    const c = comp(e), l = [];
+    [...c.pagos].sort((a, b) => a.f.localeCompare(b.f)).forEach((r) => c.personas.forEach((q) => {
+      const importe = r.p[q.id] || 0, queda = importe - cobradoComp(e, r, q.id);
+      if (queda > 0) l.push({ id: 'c:' + r.id + ':' + q.id, nombre: q.nombre, nota: r.n, importe, queda, vence: (r.v || {})[q.id] || '', comp: true, r, persona: q.id });
+    }));
+    return l;
+  }
   // Dinero que otras personas devuelven. No es un ingreso profesional: no lleva IVA ni IRPF.
   const deudores = (e) =>
-    (e.config.deben || []).map((d) => ({ ...d, queda: d.importe - suma(vivos(e).filter((m) => m.ref === d.id), (m) => m.eur) })).filter((d) => !d.baja && d.queda > 0);
+    [...(e.config.deben || []).map((d) => ({ ...d, queda: d.importe - suma(vivos(e).filter((m) => m.ref === d.id), (m) => m.eur) })).filter((d) => !d.baja && d.queda > 0), ...deudasComp(e)];
   const cuotasFuturas = (e, mes) =>
     e.config.cuotas
       .filter((q) => q.vence.slice(0, 7) > mes && !vivos(e).some((m) => m.ref === q.id))
       .sort((a, b) => a.vence.localeCompare(b.vence));
   function resumen(e, mes) {
-    const p = vivos(e).filter((m) => m.tipo === 'pago' && m.mes === mes);
+    const p = vivos(e).filter((m) => m.tipo === 'pago' && m.mes === mes && !esComp(m));
     const conocidos = GRUPOS.map((g) => g.id);
     const grupos = GRUPOS.map((g) => {
       const movs = p.filter((m) => m.grupo === g.id || (g.id === 'personal' && !conocidos.includes(m.grupo)));
@@ -78,7 +100,7 @@
   }
   // Lo que de verdad se pudo ahorrar en un mes: lo ingresado menos lo gastado, sin el IVA que es de Hacienda.
   function capacidad(e, mes) {
-    const v = vivos(e).filter((m) => m.mes === mes), i = v.filter((m) => m.tipo === 'ingreso'), p = v.filter((m) => m.tipo === 'pago');
+    const v = vivos(e).filter((m) => m.mes === mes && !esComp(m)), i = v.filter((m) => m.tipo === 'ingreso'), p = v.filter((m) => m.tipo === 'pago');
     const r = { ingresado: suma(i, (m) => m.eur), iva: suma(i, (m) => m.iva), gastado: suma(p, (m) => m.eur), deducido: suma(p, (m) => m.iva), reserva: suma(p, (m) => m.reserva) };
     return { ...r, total: r.ingresado - r.iva - r.gastado + r.deducido + r.reserva };
   }
@@ -149,7 +171,8 @@
     const c = e.config, s = saldos(e), mes = hoy.slice(0, 7), pais = (p) => (c.cuentas.find((k) => k.pais === p) || c.cuentas[0]).id;
     const entradas = [
       ...abiertos(e, 'cobros').map((x) => { const z = factura(c, x.base, x.pais); return { clase: 'cobro', x, fecha: x.vence, nombre: x.nombre, nota: x.nota, eur: aEur(c, z.banco, pais(x.pais)), iva: z.iva }; }),
-      ...deudores(e).filter((x) => x.vence).map((x) => ({ clase: 'deben', x, fecha: x.vence, nombre: x.nombre, nota: x.nota || 'Te devuelve', eur: x.queda, iva: 0 })),
+      // Para estimar el ahorro, lo adelantado a otros se supone devuelto antes de acabar el mes.
+      ...deudores(e).map((x) => (op.todo && x.comp && !(x.vence > diaDe(mes, 31)) ? { ...x, vence: diaDe(mes, 31) } : x)).filter((x) => x.vence).map((x) => ({ clase: 'deben', x, fecha: x.vence, nombre: x.nombre, nota: x.nota || 'Te devuelve', eur: x.queda, iva: 0 })),
     ];
     // Se cuenta con el último día en que suele llegar, que es el caso más prudente.
     const repite = (m) => fijosDe(e, m).map((x) => { const f = diaDe(m, x.dia), propia = (x.meses || {})[m], base = propia || x.base, z = factura(c, base, x.pais); return { clase: 'recurrente', x, base, propia: !!propia, mes: m, fecha: f, dia: f, nombre: x.nombre, nota: propia ? 'Cantidad solo de este mes' : 'Todos los meses', eur: aEur(c, z.banco, pais(x.pais)), iva: z.iva }; });
@@ -191,7 +214,7 @@
       return { mes: m.mes, entra, fijos, vida: m.vida, otros: entra - fijos - m.vida - sobra, sobra, neto };
     });
   }
-  const api = { GRUPOS, suma, redondo, sigMes, distancia, leer, aEur, factura, vivos, saldos, pendientes, deudores, cuotasFuturas, resumen, meses, quedaParaTi, prevision, cierres, meta, reparto, abiertos, avisos, futuro, estimado, capacidad };
+  const api = { GRUPOS, suma, redondo, sigMes, distancia, leer, aEur, factura, vivos, saldos, pendientes, deudores, cuotasFuturas, resumen, meses, quedaParaTi, prevision, cierres, meta, reparto, abiertos, avisos, futuro, estimado, capacidad, comp, esComp, reparte, propia, cobradoComp, deudasComp };
   if (typeof module !== 'undefined') module.exports = api;
   else raiz.Motor = api;
 })(this);
